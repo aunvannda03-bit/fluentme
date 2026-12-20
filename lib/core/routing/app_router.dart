@@ -12,6 +12,7 @@ import '../../features/academies/english_academy_screen.dart';
 import '../../features/auth/sign_in_screen.dart';
 import '../../features/chinese/characters_screen.dart';
 import '../../features/chinese/course_screens.dart';
+import '../../data/content/grammar_test.dart';
 import '../../features/english/grammar_test_screen.dart';
 import '../../features/ielts/ielts_exam_screen.dart';
 import '../../features/english/pronunciation_screen.dart';
@@ -92,6 +93,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/pronunciation', builder: (_, _) => const PronunciationScreen()),
       GoRoute(path: '/ielts/exam/:skill', builder: (_, s) => IeltsExamScreen(skill: s.pathParameters['skill'] == 'listening' ? 'listening' : 'reading')),
       GoRoute(path: '/grammar', builder: (_, _) => const GrammarTestScreen()),
+      GoRoute(path: '/grammar/mistakes', builder: (_, _) => const GrammarDrillSetupScreen()),
+      GoRoute(
+        path: '/grammar/test',
+        builder: (_, s) => GrammarTestScreen(questions: s.extra is List<GQ> ? s.extra! as List<GQ> : null, title: 'My Grammar Drill'),
+      ),
       GoRoute(path: '/games', builder: (_, _) => const GamesScreen()),
       GoRoute(path: '/games/quiz/:mode', builder: (_, s) => QuizGameScreen(mode: s.pathParameters['mode']!)),
       GoRoute(path: '/games/hangman/:source', builder: (_, s) => HangmanScreen(source: s.pathParameters['source']!)),

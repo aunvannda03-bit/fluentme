@@ -143,7 +143,7 @@ class IeltsDashboardScreen extends ConsumerWidget {
             AreaRow(icon: Icons.local_library_rounded, color: const Color(0xFF0E7C86), title: 'IELTS documents in the Library', subtitle: 'Reading, Writing, Speaking and Listening material', onTap: () => context.push('/library')),
             AreaRow(icon: Icons.record_voice_over_rounded, color: AppColors.blue, title: 'IELTS Academic Examiner', subtitle: 'Speaking practice with an AI examiner', onTap: () => context.push('/fluency?topic=ielts')),
             AreaRow(icon: Icons.public_rounded, color: AppColors.listening, title: 'International affairs themes', subtitle: 'Research Lab reading and policy writing', onTap: () => context.push('/diplomacy/lab')),
-            AreaRow(icon: Icons.rule_rounded, color: AppColors.writing, title: 'Grammar from your mistakes', onTap: () => context.push('/practice/en-grammar')),
+            AreaRow(icon: Icons.rule_rounded, color: AppColors.writing, title: 'Grammar from your mistakes', subtitle: '10 to 50 questions · score out of 100', onTap: () => context.push('/grammar/mistakes')),
           ]),
         ),
         const SectionTitle('Current estimates'),
@@ -173,7 +173,7 @@ class IeltsDashboardScreen extends ConsumerWidget {
               : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   for (final w in st.topWeak(Lang.en))
                     Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [Expanded(child: Text(w.key)), Text('${w.value}×', style: const TextStyle(fontWeight: FontWeight.w700))])),
-                  TextButton(onPressed: () => context.push('/practice/en-grammar'), child: const Text('Drill these')),
+                  TextButton(onPressed: () => context.push('/grammar/mistakes'), child: const Text('Drill these')),
                 ]),
         ),
         const SectionTitle('Official results'),

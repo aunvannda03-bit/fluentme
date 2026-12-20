@@ -76,6 +76,8 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
     super.dispose();
   }
 
+  String get _lastLearner => _session.messages.where((m) => m.fromLearner).map((m) => m.text).lastOrNull ?? '';
+
   String get _lastReply => _session.messages.where((m) => !m.fromLearner).map((m) => m.text).lastOrNull ?? '';
 
   Future<void> _speak(String text) async {
@@ -216,43 +218,58 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
             Expanded(
               child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 12), children: [
                 if (!ai.available) AiUnavailableCard(ai.unavailableReason ?? ''),
-                SizedBox(
-                  height: 210,
-                  child: Stack(children: [
-                    Positioned(
-                      left: 0,
-                      top: 10,
-                      child: Container(
-                        width: 150,
-                        height: 180,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.rectangle,
-                          borderRadius: BorderRadius.circular(28),
-                          color: Colors.white.withValues(alpha: 0.08),
-                        ),
-                        child: const ClipRRect(borderRadius: BorderRadius.all(Radius.circular(28)), child: ExaminerArt()),
+                // Who is speaking
+                Row(children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.9),
+                      border: Border.all(color: const Color(0xFF7CC4FF), width: 2),
+                    ),
+                    child: const ClipOval(child: ExaminerArt()),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(teacherRoleNames[_cfg.topicId] ?? 'AI Speaking Coach',
+                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+                      Text(
+                        _cfg.mode == FluencyMode.roleplay && _cfg.topic.role.isNotEmpty ? 'Playing: ${_cfg.topic.role}' : _cfg.topic.blurb,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12.5),
+                      ),
+                    ]),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                // The full reply, easy to read and scrollable
+                Container(
+                  constraints: BoxConstraints(minHeight: 90, maxHeight: MediaQuery.of(context).size.height * 0.36),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 16, offset: const Offset(0, 6))],
+                  ),
+                  child: Scrollbar(
+                    child: SingleChildScrollView(
+                      reverse: _listening,
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                      child: Text(
+                        bubble,
+                        style: TextStyle(color: _listening ? AppColors.blue : AppColors.navy, fontSize: 17, height: 1.55, fontWeight: FontWeight.w500),
                       ),
                     ),
-                    Positioned(
-                      left: 130,
-                      right: 0,
-                      top: 0,
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 80, maxHeight: 200),
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: const BorderRadius.only(topLeft: Radius.circular(18), topRight: Radius.circular(18), bottomRight: Radius.circular(18), bottomLeft: Radius.circular(4)),
-                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 14, offset: const Offset(0, 6))],
-                        ),
-                        child: SingleChildScrollView(
-                          reverse: _listening,
-                          child: Text(bubble, style: TextStyle(color: _listening ? AppColors.blue : AppColors.navy, fontSize: 15, height: 1.35, fontWeight: FontWeight.w500)),
-                        ),
-                      ),
-                    ),
-                  ]),
+                  ),
                 ),
+                if (!_listening && _lastLearner.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+                    child: Text('You: $_lastLearner', maxLines: 3, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13.5, height: 1.4)),
+                  ),
                 const SizedBox(height: 18),
                 Center(
                   child: GestureDetector(
@@ -263,7 +280,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
                         painter: _MicGlow(_pulse.value, _listening),
                         child: SizedBox(
                           width: 300,
-                          height: 150,
+                          height: 140,
                           child: Center(
                             child: Container(
                               width: 108,

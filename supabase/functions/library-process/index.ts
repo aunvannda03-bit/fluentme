@@ -110,7 +110,7 @@ Deno.serve(async (req) => {
       `"template":string (a reusable fill-in-the-blanks template of this document type, using [brackets] for parts to change),` +
       `"key_phrases":[{"phrase":string,"use":string}] (6-10 formal set phrases from the document),` +
       `"vocabulary":[{"term":string,"meaning":string,"khmer":string}] (8-12 terms),` +
-      `"quiz":[{"q":string,"options":[string],"answer":number (0-based),"explanation":string}] (5 questions about structure, language and content),` +
+      `"quiz":[{"q":string,"options":[string],"answer":number (0-based),"explanation":string}] (8 thinking questions: meaning in context, correct usage, synonyms and collocations, applying a rule or provision to a short scenario, purpose and implications. NEVER ask about list order, first/last items, spelling variants, the title or formatting),` +
       `"speaking":[{"prompt":string,"model_answer":string}] (3 speaking tasks, e.g. read a section aloud, explain the purpose, role-play delivering it),` +
       `"hangman":[{"answer":string (a key word or short name from the document, letters and spaces only, 3-20 characters),"clue":string (a short clue in English that does not contain the answer)}] (12-20 items, facts must come from the document)}`;
 

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/services/ai_service.dart';
 import '../../core/services/backend.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/app_controller.dart';
@@ -86,7 +87,7 @@ Future<List<Map<String, dynamic>>> _libraryLessons(List<String> categories) asyn
   try {
     final rows = await Supabase.instance.client
         .from('library_items')
-        .select('title,category,lesson')
+        .select('title,category,lesson,content_text')
         .inFilter('category', categories)
         .eq('published', true)
         .eq('status', 'ready');
@@ -229,7 +230,7 @@ _Q _choice(Random r, String q, String correct, List<String> pool, String tag) {
 
 /// How many questions a mode can offer.
 int quizPoolSize(String mode, int libraryCount) => switch (mode) {
-      'vocab' => englishWords.length,
+      'vocab' => englishWords.length * 2,
       'dictionary' || 'khmer' => dipTerms.length,
       'facts' => diplomacyFacts.length,
       'library' => libraryCount,
@@ -240,6 +241,7 @@ List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? r
   final r = rnd ?? Random();
   List<_Q> vocab() => [
         for (final w in englishWords) _choice(r, 'Which word means: "${w.meaning}"?', w.word, [for (final x in englishWords) x.word], 'Vocabulary'),
+        for (final w in englishWords) _choice(r, 'What does "${w.word}" mean?', w.meaning, [for (final x in englishWords) x.meaning], 'Vocabulary'),
       ];
   List<_Q> dict() => [
         for (final t in dipTerms) _choice(r, t.def, t.term, [for (final x in dipTerms) if (x.cat == t.cat || r.nextBool()) x.term], t.cat.label),
@@ -274,7 +276,17 @@ List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? r
     'library' => lib(),
     _ => [...vocab(), ...dict(), ...khmer(), ...facts(), ...lib()],
   };
-  return (all..shuffle(r)).where((q) => q.options.length >= 2 && q.answer >= 0).take(count).toList();
+  final picked = (all..shuffle(r)).where((q) => q.options.length >= 2 && q.answer >= 0).take(count).toList();
+  if (picked.length < count && mode != 'library' && mode != 'mixed') {
+    // Not enough in this mode: top up from the other built-in modes.
+    final seenQ = {for (final q in picked) q.q};
+    final extra = [...vocab(), ...dict(), ...khmer(), ...facts()]..shuffle(r);
+    for (final q in extra) {
+      if (picked.length >= count) break;
+      if (seenQ.add(q.q)) picked.add(q);
+    }
+  }
+  return picked;
 }
 
 class QuizGameScreen extends ConsumerStatefulWidget {
@@ -288,6 +300,9 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
   static const _seconds = 15;
   List<_Q>? _qs;
   List<Map<String, dynamic>>? _libQs;
+  List<Map<String, dynamic>> _docs = const [];
+  bool _making = false;
+  String _makeMsg = '';
   int _count = 10;
   bool _started = false;
   int _i = 0, _correct = 0, _streak = 0, _left = _seconds;
@@ -310,19 +325,63 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
     if (widget.mode == 'library' || widget.mode == 'mixed') {
       final docs = await _libraryLessons(const ['general', 'other', 'diplomatic', 'note_verbale', 'vocabulary', 'grammar', 'ielts']);
       libQs = [for (final d in docs) ...cleanQuestions((d['lesson'] as Map)['quiz'])];
+      _docs = docs;
     }
     if (!mounted) return;
     setState(() => _libQs = libQs);
   }
 
-  int get _available => quizPoolSize(widget.mode, _libQs?.length ?? 0);
+  bool get _aiLibrary => widget.mode == 'library' && _docs.isNotEmpty && ref.read(aiServiceProvider).available;
+
+  int get _available => _aiLibrary ? 50 : max(quizPoolSize(widget.mode, _libQs?.length ?? 0), widget.mode == 'library' ? 0 : 50);
+
+  /// Fresh "thinking" questions written by AI from random parts of the documents.
+  Future<List<Map<String, dynamic>>> _aiQuestions(int count) async {
+    final r = Random();
+    final out = <Map<String, dynamic>>[];
+    while (out.length < count) {
+      final n = min(25, count - out.length);
+      if (mounted) setState(() => _makeMsg = 'Writing questions ${out.length + 1}–${out.length + n} of $count from your library…');
+      final docs = ([..._docs]..shuffle(r)).take(4).map((d) {
+        final lesson = d['lesson'] as Map;
+        final text = '${d['content_text'] ?? ''}';
+        final start = text.length > 3500 ? r.nextInt(text.length - 3500) : 0;
+        return {
+          'title': d['title'],
+          'category': d['category'],
+          'summary': '${lesson['summary'] ?? ''}',
+          'terms': [for (final v in (lesson['vocabulary'] as List? ?? const [])) if (v is Map) '${v['term']}: ${v['meaning'] ?? ''}'],
+          'excerpt': text.substring(start, min(text.length, start + 3500)),
+        };
+      }).toList();
+      final res = await ref.read(aiServiceProvider).run(
+        AiTask.libraryQuiz,
+        {'count': n, 'docs': docs, 'avoid': [for (final q in out) q['q']]},
+        validate: (j) => cleanQuestions(j['questions']).length == n,
+      );
+      out.addAll(cleanQuestions(res['questions']));
+    }
+    return out;
+  }
 
   /// Score out of 100.
   int get _score => _qs == null || _qs!.isEmpty ? 0 : (100 * _correct / _qs!.length).round();
 
-  void _begin() {
+  Future<void> _begin() async {
+    var lib = _libQs ?? const <Map<String, dynamic>>[];
+    if (_aiLibrary) {
+      setState(() => _making = true);
+      try {
+        lib = await _aiQuestions(_count);
+      } on AiException catch (e) {
+        if (mounted) showMessage(context, '${e.message} Using saved library questions instead.');
+      } finally {
+        if (mounted) setState(() => _making = false);
+      }
+      if (!mounted) return;
+    }
     setState(() {
-      _qs = buildQuiz(widget.mode, _libQs ?? const [], count: min(_count, _available));
+      _qs = buildQuiz(widget.mode, lib, count: min(_count, widget.mode == 'library' ? lib.length : _count));
       _started = true;
       _i = 0;
       _correct = 0;
@@ -433,18 +492,18 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('How many questions?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text('$avail available in this mode · $_seconds seconds each · score out of 100',
-              style: TextStyle(color: mutedText(context), fontSize: 13)),
+          Text(
+            _aiLibrary
+                ? 'AI writes new questions that test understanding of your library documents · $_seconds seconds each · score out of 100'
+                : '$_seconds seconds each · score out of 100',
+            style: TextStyle(color: mutedText(context), fontSize: 13),
+          ),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final n in const [10, 20, 30, 40, 50])
-              ChoiceChip(
-                label: Text('$n'),
-                selected: _count == n,
-                onSelected: n > avail && n != 10 ? null : (_) => setState(() => _count = n),
-              ),
+              ChoiceChip(label: Text('$n'), selected: _count == n, onSelected: _making ? null : (_) => setState(() => _count = n)),
           ]),
-          if (_count > avail)
+          if (widget.mode == 'library' && _count > avail)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text('This mode has $avail questions, so you will get $avail.', style: const TextStyle(color: AppColors.amber, fontWeight: FontWeight.w600)),
@@ -452,7 +511,8 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
         ]),
       ),
       const SizedBox(height: 14),
-      GradientButton(label: 'Start quiz', icon: Icons.play_arrow_rounded, onPressed: avail == 0 ? null : _begin),
+      GradientButton(label: _making ? 'Preparing…' : 'Start quiz', icon: Icons.play_arrow_rounded, onPressed: avail == 0 || _making ? null : _begin),
+      if (_making) LoadingRow(_makeMsg),
     ];
   }
 

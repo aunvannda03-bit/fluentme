@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -112,11 +114,66 @@ class TeacherStrip extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Simulator
 
+/// Scenarios the learner sees: the built-in list, or their own edited copy.
+List<SimScenario> simList(AppData d) {
+  final raw = d.drafts[_simKey];
+  if (raw == null) return simScenarios;
+  try {
+    final j = jsonDecode(raw);
+    if (j is List) return [for (final m in j) if (m is Map) _simFrom(m)];
+  } catch (_) {}
+  return simScenarios;
+}
+
+const _simKey = 'sim.scenarios';
+
+IconData _simIcon(String topicId) => switch (topicId) {
+      'un' => Icons.groups_rounded,
+      'trade' => Icons.directions_boat_rounded,
+      'policy' => Icons.description_rounded,
+      'dip_negotiation' => Icons.crisis_alert_rounded,
+      'geopolitics' => Icons.travel_explore_rounded,
+      'ielts' => Icons.record_voice_over_rounded,
+      _ => Icons.handshake_rounded,
+    };
+
+SimScenario _simFrom(Map m) {
+  final topic = teacherRoleIds.contains(m['topic']) ? '${m['topic']}' : 'diplomatic';
+  return SimScenario('${m['title'] ?? 'My scenario'}', topic, '${m['setting'] ?? ''}', '${m['you'] ?? ''}', '${m['ai'] ?? ''}', _simIcon(topic));
+}
+
+Map<String, String> _simTo(SimScenario s) => {'title': s.title, 'topic': s.topicId, 'setting': s.setting, 'you': s.yourRole, 'ai': s.partner};
+
 class SimulatorScreen extends ConsumerWidget {
   const SimulatorScreen({super.key});
 
+  void _save(WidgetRef ref, List<SimScenario> list) =>
+      ref.read(appProvider.notifier).setDraft(_simKey, jsonEncode([for (final s in list) _simTo(s)]));
+
+  Future<void> _edit(BuildContext context, WidgetRef ref, List<SimScenario> list, int? index) async {
+    final sc = index == null ? null : list[index];
+    final result = await showModalBottomSheet<Object>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => _ScenarioForm(initial: sc, canDelete: index != null),
+    );
+    if (result == null) return;
+    final next = [...list];
+    if (result == 'delete' && index != null) {
+      next.removeAt(index);
+    } else if (result is SimScenario) {
+      if (index == null) {
+        next.add(result);
+      } else {
+        next[index] = result;
+      }
+    }
+    _save(ref, next);
+  }
+
   Future<void> _start(BuildContext context, WidgetRef ref, SimScenario sc) async {
-    var voice = false;
+    var voice = true;
     var minutes = 10;
     var level = 'advanced';
     final go = await showModalBottomSheet<bool>(
@@ -134,10 +191,11 @@ class SimulatorScreen extends ConsumerWidget {
               const SizedBox(height: 10),
               _kv(c, 'You play', sc.yourRole),
               _kv(c, 'AI plays', sc.partner),
+              _kv(c, 'AI teacher', teacherRoleNames[sc.topicId] ?? 'Diplomatic English Coach'),
               const SizedBox(height: 12),
               Wrap(spacing: 8, runSpacing: 8, children: [
+                ChoiceChip(label: const Text('Voice conversation'), selected: voice, onSelected: (_) => set(() => voice = true)),
                 ChoiceChip(label: const Text('Text and voice chat'), selected: !voice, onSelected: (_) => set(() => voice = false)),
-                ChoiceChip(label: const Text('Voice only'), selected: voice, onSelected: (_) => set(() => voice = true)),
               ]),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
@@ -182,17 +240,22 @@ class SimulatorScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ai = ref.watch(aiServiceProvider);
+    final d = ref.watch(appProvider).data;
+    final list = simList(d);
+    final edited = d.drafts[_simKey] != null;
     return PremiumPage(
       title: 'Negotiation Simulator',
       subtitle: 'Role-play real diplomatic situations by voice or text',
+      bottom: GradientButton(label: 'Add topic', icon: Icons.add_rounded, onPressed: () => _edit(context, ref, list, null)),
       children: [
         if (!ai.available) ...[AiUnavailableCard(ai.unavailableReason ?? ''), const SizedBox(height: 12)],
-        for (final sc in simScenarios)
+        for (final (i, sc) in list.indexed)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 12),
             child: AppCard(
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
               onTap: ai.available ? () => _start(context, ref, sc) : null,
-              child: Row(children: [
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
                   width: 48,
                   height: 48,
@@ -202,18 +265,109 @@ class SimulatorScreen extends ConsumerWidget {
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(sc.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 2),
-                    Text(sc.setting, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: mutedText(context))),
+                    Text(sc.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text(sc.setting, style: TextStyle(fontSize: 14, color: mutedText(context), height: 1.4)),
+                    const SizedBox(height: 6),
+                    Text('You: ${sc.yourRole}', style: const TextStyle(fontSize: 13, height: 1.35)),
+                    Text('AI: ${sc.partner}', style: const TextStyle(fontSize: 13, height: 1.35)),
                   ]),
                 ),
-                const Icon(Icons.chevron_right_rounded),
+                IconButton(
+                  tooltip: 'Edit',
+                  onPressed: () => _edit(context, ref, list, i),
+                  icon: const Icon(Icons.edit_rounded, color: AppColors.blue),
+                ),
               ]),
             ),
+          ),
+        if (edited)
+          TextButton.icon(
+            onPressed: () => ref.read(appProvider.notifier).setDraft(_simKey, null),
+            icon: const Icon(Icons.restore_rounded),
+            label: const Text('Restore the original scenarios'),
           ),
       ],
     );
   }
+}
+
+class _ScenarioForm extends StatefulWidget {
+  const _ScenarioForm({this.initial, required this.canDelete});
+  final SimScenario? initial;
+  final bool canDelete;
+  @override
+  State<_ScenarioForm> createState() => _ScenarioFormState();
+}
+
+class _ScenarioFormState extends State<_ScenarioForm> {
+  late final _title = TextEditingController(text: widget.initial?.title ?? '');
+  late final _setting = TextEditingController(text: widget.initial?.setting ?? '');
+  late final _you = TextEditingController(text: widget.initial?.yourRole ?? '');
+  late final _ai = TextEditingController(text: widget.initial?.partner ?? '');
+  late String _topic = widget.initial?.topicId ?? 'diplomatic';
+
+  @override
+  void dispose() {
+    for (final c in [_title, _setting, _you, _ai]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(widget.initial == null ? 'Add your topic' : 'Edit scenario', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            TextField(controller: _title, maxLength: 80, decoration: const InputDecoration(labelText: 'Title', hintText: 'e.g. ASEAN foreign ministers\' meeting')),
+            TextField(
+              controller: _setting,
+              maxLength: 400,
+              minLines: 3,
+              maxLines: 6,
+              decoration: const InputDecoration(labelText: 'Situation and information', hintText: 'What is happening, what is being discussed, key facts or goals'),
+            ),
+            TextField(controller: _you, maxLength: 150, decoration: const InputDecoration(labelText: 'You play', hintText: 'e.g. Cambodia\'s delegate')),
+            TextField(controller: _ai, maxLength: 150, decoration: const InputDecoration(labelText: 'AI plays', hintText: 'e.g. the Chair and other delegates')),
+            DropdownButtonFormField<String>(
+              initialValue: _topic,
+              decoration: const InputDecoration(labelText: 'AI teacher style'),
+              items: [for (final id in teacherRoleIds) DropdownMenuItem(value: id, child: Text(teacherRoleNames[id]!))],
+              onChanged: (v) => setState(() => _topic = v ?? 'diplomatic'),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () {
+                if (_title.text.trim().isEmpty || _setting.text.trim().isEmpty) {
+                  showMessage(context, 'Add a title and describe the situation.');
+                  return;
+                }
+                Navigator.pop(
+                  context,
+                  SimScenario(
+                    _title.text.trim(),
+                    _topic,
+                    _setting.text.trim(),
+                    _you.text.trim().isEmpty ? 'a diplomat' : _you.text.trim(),
+                    _ai.text.trim().isEmpty ? 'your counterpart' : _ai.text.trim(),
+                    _simIcon(_topic),
+                  ),
+                );
+              },
+              child: const Text('Save'),
+            ),
+            if (widget.canDelete)
+              TextButton.icon(
+                onPressed: () => Navigator.pop(context, 'delete'),
+                icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+                label: const Text('Delete this scenario', style: TextStyle(color: AppColors.error)),
+              ),
+          ]),
+        ),
+      );
 }
 
 // ---------------------------------------------------------------------------

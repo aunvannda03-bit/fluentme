@@ -26,7 +26,7 @@ class EnglishAcademyScreen extends ConsumerWidget {
       ('Reading', 'reading', 'Academic passages', '/practice/en-reading'),
       ('Writing', 'writing', 'Journal, IELTS Task 1 and Task 2', '/ielts/writing'),
       ('Grammar Test', 'grammar', '50 questions · 10 per page · score out of 100', '/grammar'),
-      ('Grammar drills', 'grammar', 'AI drills focused on your mistakes', '/practice/en-grammar'),
+      ('Grammar from your mistakes', 'grammar', '10 to 50 AI questions on your weak areas', '/grammar/mistakes'),
       ('Pronunciation', 'speaking', 'British sounds, stress and intonation · read-aloud test with AI coaching', '/pronunciation'),
       ('Games', 'vocabulary', 'Quiz and Hangman for English and diplomatic knowledge', '/games'),
     ];

@@ -4,16 +4,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/services/ai_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/app_controller.dart';
 import '../../data/content/grammar_test.dart';
 import '../../data/models.dart';
+import '../../data/stats.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/premium.dart';
 
 /// Grammar test: 50 questions, 10 per page, scored out of 100.
 class GrammarTestScreen extends ConsumerStatefulWidget {
-  const GrammarTestScreen({super.key});
+  const GrammarTestScreen({super.key, this.questions, this.title = 'Grammar Test'});
+
+  /// A generated set (Grammar from your mistakes). Defaults to the 50-question bank.
+  final List<GQ>? questions;
+  final String title;
   @override
   ConsumerState<GrammarTestScreen> createState() => _GrammarTestScreenState();
 }
@@ -40,7 +46,7 @@ class _GrammarTestScreenState extends ConsumerState<GrammarTestScreen> {
   }
 
   void _shuffle() {
-    _qs = [...grammarTest]..shuffle(Random());
+    _qs = [...(widget.questions ?? grammarTest)]..shuffle(Random());
     _a.clear();
     _page = 0;
     _submitted = false;
@@ -63,14 +69,14 @@ class _GrammarTestScreenState extends ConsumerState<GrammarTestScreen> {
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
     final ctrl = ref.read(appProvider.notifier);
-    ctrl.completeActivity(lang: Lang.en, skill: 'grammar', label: 'Grammar test (50 questions)', start: _start, score: _correct.toDouble(), max: _qs.length.toDouble(), source: ScoreSource.objective);
+    ctrl.completeActivity(lang: Lang.en, skill: 'grammar', label: '${widget.title} (${_qs.length} questions)', start: _start, score: _correct.toDouble(), max: _qs.length.toDouble(), source: ScoreSource.objective);
     final weak = <String, int>{};
     for (var i = 0; i < _qs.length; i++) {
       if (_a[i] != _qs[i].answer) weak[_qs[i].topic] = (weak[_qs[i].topic] ?? 0) + 1;
     }
     ctrl.noteWeaknesses(Lang.en, [for (final e in weak.entries) if (e.value >= 2) 'grammar: ${e.key.toLowerCase()}']);
     final best = int.tryParse(ctrl.data.drafts['grammar.best'] ?? '') ?? 0;
-    if (_score > best) ctrl.setDraft('grammar.best', '$_score');
+    if (widget.questions == null && _score > best) ctrl.setDraft('grammar.best', '$_score');
   }
 
   @override
@@ -87,7 +93,7 @@ class _GrammarTestScreenState extends ConsumerState<GrammarTestScreen> {
     return PrimaryScrollController(
         controller: _scroll,
         child: PremiumPage(
-          title: 'Grammar Test',
+          title: widget.title,
           subtitle: _submitted ? 'Your result' : '${_qs.length} questions · $_perPage per page · score out of 100',
           header: Row(children: [
             Expanded(
@@ -142,7 +148,7 @@ class _GrammarTestScreenState extends ConsumerState<GrammarTestScreen> {
               Row(children: [
                 Expanded(child: OutlinedButton.icon(onPressed: () => setState(_shuffle), icon: const Icon(Icons.replay_rounded), label: const Text('New attempt'))),
                 const SizedBox(width: 10),
-                Expanded(child: FilledButton.icon(onPressed: () => context.push('/practice/en-grammar'), icon: const Icon(Icons.auto_awesome_rounded), label: const Text('AI practice'))),
+                Expanded(child: FilledButton.icon(onPressed: () => context.pushReplacement('/grammar/mistakes'), icon: const Icon(Icons.auto_awesome_rounded), label: const Text('Practise my mistakes'))),
               ]),
           ],
         ),
@@ -206,6 +212,89 @@ class _GrammarTestScreenState extends ConsumerState<GrammarTestScreen> {
             ),
         ]),
       ),
+    );
+  }
+}
+
+
+/// Grammar from your mistakes: the AI writes 10–50 questions focused on the
+/// learner's recorded weak areas, then they are taken like the grammar test.
+class GrammarDrillSetupScreen extends ConsumerStatefulWidget {
+  const GrammarDrillSetupScreen({super.key});
+  @override
+  ConsumerState<GrammarDrillSetupScreen> createState() => _GrammarDrillSetupScreenState();
+}
+
+class _GrammarDrillSetupScreenState extends ConsumerState<GrammarDrillSetupScreen> {
+  int _count = 20;
+  bool _busy = false;
+  String _msg = '';
+
+  Future<void> _make() async {
+    final ai = ref.read(aiServiceProvider);
+    final d = ref.read(appProvider).data;
+    final weak = [for (final w in Stats(d).topWeak(Lang.en, 6)) w.key];
+    final out = <GQ>[];
+    setState(() => _busy = true);
+    try {
+      while (out.length < _count) {
+        final n = min(25, _count - out.length);
+        setState(() => _msg = 'Writing questions ${out.length + 1}–${out.length + n} of $_count…');
+        final r = await ai.run(
+          AiTask.grammarDrill,
+          {'count': n, 'weak_areas': weak, 'en_level': d.profile.enLevel, 'avoid': [for (final q in out) q.q]},
+          validate: (j) => j['questions'] is List && (j['questions'] as List).length == n,
+        );
+        for (final q in r['questions'] as List) {
+          if (q is! Map) continue;
+          final opts = [for (final o in (q['options'] as List? ?? const [])) '$o'];
+          final a = (q['answer'] as num?)?.toInt() ?? -1;
+          if (opts.length < 2 || a < 0 || a >= opts.length) continue;
+          out.add(GQ('${q['topic'] ?? 'Grammar'}', '${q['q']}', opts, a, '${q['explanation'] ?? ''}'));
+        }
+      }
+      if (!mounted) return;
+      context.pushReplacement('/grammar/test', extra: out);
+    } on AiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ai = ref.watch(aiServiceProvider);
+    final weak = [for (final w in Stats(ref.watch(appProvider).data).topWeak(Lang.en, 6)) w.key];
+    return PremiumPage(
+      title: 'Grammar from your mistakes',
+      subtitle: '10 per page · score out of 100',
+      children: [
+        AppCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('How many questions?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final n in const [10, 20, 30, 40, 50]) ChoiceChip(label: Text('$n'), selected: _count == n, onSelected: _busy ? null : (_) => setState(() => _count = n)),
+            ]),
+            const SizedBox(height: 12),
+            Text(
+              weak.isEmpty
+                  ? 'No mistakes recorded yet, so the questions cover the main IELTS grammar areas.'
+                  : 'Focus on your recorded mistakes: ${weak.join(', ')}.',
+              style: TextStyle(color: mutedText(context), height: 1.4),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        if (!ai.available)
+          AiUnavailableCard(ai.unavailableReason ?? '')
+        else
+          GradientButton(label: _busy ? 'Preparing…' : 'Create my test', icon: Icons.auto_awesome_rounded, onPressed: _busy ? null : _make),
+        if (_busy) LoadingRow(_msg),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(onPressed: () => context.push('/grammar'), icon: const Icon(Icons.rule_rounded), label: const Text('Or take the 50-question Grammar Test')),
+      ],
     );
   }
 }

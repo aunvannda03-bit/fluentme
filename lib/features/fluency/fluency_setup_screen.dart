@@ -36,7 +36,7 @@ class _FluencySetupScreenState extends ConsumerState<FluencySetupScreen> {
       saved = FluencyConfig.fromJson(jsonDecode(d.drafts[_draftKey] ?? 'null'));
     } catch (_) {}
     _cfg = (saved ?? FluencyConfig(topicId: 'general', accent: d.profile.accent)).copyWith(topicId: widget.initialTopic);
-    _voice = d.drafts['fluency.voice'] == '1';
+    _voice = d.drafts['fluency.voice'] != '0';
     if (widget.initialTopic != null) _choosingTopic = false;
   }
 
@@ -55,7 +55,7 @@ class _FluencySetupScreenState extends ConsumerState<FluencySetupScreen> {
   void _start() {
     final ctrl = ref.read(appProvider.notifier);
     ctrl.setDraft(_draftKey, jsonEncode(_cfg.copyWith().toJson()..remove('scenario')));
-    ctrl.setDraft('fluency.voice', _voice ? '1' : null);
+    ctrl.setDraft('fluency.voice', _voice ? null : '0');
     final talk = _cfg.mode == FluencyMode.conversation || _cfg.mode == FluencyMode.roleplay;
     context.push(talk && _voice ? '/voice' : '/fluency/session', extra: _cfg);
   }
@@ -169,7 +169,7 @@ class _FluencySetupScreenState extends ConsumerState<FluencySetupScreen> {
         if (talk)
           group(
             'How to talk',
-            chips<bool>(const [(false, 'Chat (type or speak)'), (true, 'Voice coach (hands-free)')], _voice, (v) => _voice = v,
+            chips<bool>(const [(true, 'Voice conversation'), (false, 'Chat (type or speak)')], _voice, (v) => _voice = v,
                 icon: (v) => v ? Icons.graphic_eq_rounded : Icons.chat_bubble_rounded),
           ),
         const SizedBox(height: 16),

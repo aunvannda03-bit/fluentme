@@ -153,7 +153,7 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
       const topicId = fl ? str(fl.topic_id, 20) : "";
       const topic = fl ? FLUENCY[topicId] ?? FLUENCY.general : null;
       const role = fl ? ROLES[topicId] : undefined;
-      const scenario = fl ? str(fl.scenario, 400) : "";
+      const scenario = fl ? str(fl.scenario, 900) : "";
       const roleplay = fl ? fl.mode === "roleplay" : str(sc.title, 60) !== "Free conversation";
       const who = (topic
         ? (roleplay ? `Roleplay: you are ${topic.persona}. Stay in character while still teaching.` : `You are FluentMe's ${role?.name ?? "English teacher"}. Topic: ${topic.title} (${topic.focus}).`)
@@ -371,7 +371,7 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
     case "research_article": {
       const cefr = str(input.cefr, 3, "B2");
       const article = str(input.article, 6000);
-      const topic = str(input.topic, 120, "an international issue");
+      const topic = str(input.topic, 400, "an international issue");
       return {
         maxTokens: 2600,
         system:
@@ -499,6 +499,7 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
           `Completion answers must be words copied exactly from the passage and respect the word limit. ${JSON_RULE}`,
         user: `Write Reading Passage ${section}: ${style}, 750-900 words, difficulty rising from passage 1 to 3.` +
           (avoid.length ? ` Avoid these topics: ${avoid.join("; ")}.` : "") +
+          (str(input.style_reference, 2500) ? `\nStyle reference from a recent test uploaded by the administrator. Use it ONLY to match format, difficulty and question style; write completely new content and never copy its sentences:\n<reference>${str(input.style_reference, 2500)}</reference>` : "") +
           `\nThen write exactly ${count} questions numbered in order, in 2-3 groups of different IELTS types chosen from: ` +
           `"tfng" (TRUE/FALSE/NOT GIVEN statements), "ynng" (YES/NO/NOT GIVEN about the writer's views; passage 3 only), "mcq" (4 options A-D), ` +
           `"completion" (sentence/summary/note completion, NO MORE THAN TWO WORDS from the passage), "matching" (which paragraph A-F contains the information; passage 2 only).\n` +
@@ -524,12 +525,52 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
           "Write natural spoken language with realistic distractors (a speaker corrects themselves, changes a booking). Answers come in the same order as the questions. " +
           `Completion answers must be words spoken in the script and respect the word limit. ${JSON_RULE}`,
         user: `${desc}\nScript about 550-750 words.\n` +
+          (str(input.style_reference, 2500) ? `Style reference from a recent test uploaded by the administrator. Use it ONLY to match format, difficulty and question style; write completely new content and never copy it:\n<reference>${str(input.style_reference, 2500)}</reference>\n` : "") +
           `Return JSON: {"title":string,"context":string (one sentence the test-taker reads first, e.g. "You will hear a woman phoning a sports centre."),` +
           `"speakers":[{"id":"A"|"B"|"C","role":string,"gender":"male"|"female"}],"script":[{"speaker":"A"|"B"|"C","text":string}],` +
           `"groups":[{"type":"completion"|"mcq","instructions":string (exact IELTS-style, including the word limit),` +
           `"questions":[{"q":string (use ____ for the gap),"options":[string] (mcq only, without letters),"answer":string (exact word(s)/number, or a letter A-C),"accept":[string]}]}]} with exactly 10 questions in total.`,
         validate: (v) => Array.isArray(v.script) && (v.script as unknown[]).length >= 4 && Array.isArray(v.groups) &&
           (v.groups as Input[]).reduce((n, g) => n + (Array.isArray(g?.questions) ? (g.questions as unknown[]).length : 0), 0) === 10,
+      };
+    }
+    case "grammar_drill": {
+      const count = num(input.count, 5, 25, 10);
+      const weak = strList(input.weak_areas, 6, 60);
+      const avoid = strList(input.avoid, 30, 140);
+      return {
+        maxTokens: 300 + count * 170,
+        system: `${SAFE} You write original British English grammar questions for IELTS learners. Every question must have exactly one correct answer. ${JSON_RULE}`,
+        user: `Write exactly ${count} multiple-choice grammar questions for a CEFR ${str(input.en_level, 10, "B1–B2")} learner. ` +
+          `Focus mostly on: ${weak.length ? weak.join(", ") : "tenses, articles, conditionals, prepositions, relative clauses, passive, modals"}; mix in other areas too. ` +
+          "Mix difficulty and question styles (gap fill with ____, choose the correct sentence, error spotting). Use realistic academic, work and diplomatic contexts." +
+          (avoid.length ? ` Do not repeat these questions: ${avoid.join(" | ")}.` : "") +
+          `\nReturn JSON: {"questions":[{"topic":string (e.g. "Tenses"),"q":string,"options":[string] (4),"answer":number (0-based),"explanation":string (the rule, one or two sentences)}]}`,
+        validate: (v) => Array.isArray(v.questions) && v.questions.length === count &&
+          (v.questions as Input[]).every((q) => typeof q.q === "string" && Array.isArray(q.options) && (q.options as unknown[]).length === 4 &&
+            typeof q.answer === "number" && q.answer >= 0 && q.answer < 4),
+      };
+    }
+    case "library_quiz": {
+      const count = num(input.count, 5, 25, 10);
+      const docs = Array.isArray(input.docs) ? (input.docs as Input[]).slice(0, 6) : [];
+      const material = docs.map((d, i) =>
+        `Document ${i + 1}: ${str(d.title, 160)} (${str(d.category, 30)})\nSummary: ${str(d.summary, 600)}\n` +
+        `Key terms: ${strList(d.terms, 40, 80).join("; ")}\nExcerpt:\n${str(d.excerpt, 3500)}`
+      ).join("\n\n");
+      const avoid = strList(input.avoid, 30, 140);
+      return {
+        maxTokens: 300 + count * 180,
+        system: `${SAFE} You write challenging multiple-choice questions that test UNDERSTANDING and APPLICATION of documents uploaded to a learning library, in British English. ` +
+          "Good questions: what a term means in context; which sentence uses a word correctly; the best synonym or collocation; applying a rule or provision to a short realistic scenario; the purpose or implication of a passage; inferring the author's intention. " +
+          "NEVER ask about the order of words in a list, which word comes first or last, spelling variants, the document title, page numbers or formatting. " +
+          "For vocabulary lists, test the meaning and natural use of the words, not where they appear. Base every answer only on the material given; do not invent provisions or facts. " +
+          JSON_RULE,
+        user: `<document>\n${material}\n</document>\n` + (avoid.length ? `Do not repeat: ${avoid.join(" | ")}\n` : "") +
+          `Write exactly ${count} questions. Return JSON: {"questions":[{"q":string,"options":[string] (4),"answer":number (0-based),"explanation":string}]}`,
+        validate: (v) => Array.isArray(v.questions) && v.questions.length === count &&
+          (v.questions as Input[]).every((q) => typeof q.q === "string" && Array.isArray(q.options) && (q.options as unknown[]).length >= 3 &&
+            typeof q.answer === "number" && q.answer >= 0 && q.answer < (q.options as unknown[]).length),
       };
     }
     case "define_word": {

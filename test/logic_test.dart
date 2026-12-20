@@ -294,7 +294,8 @@ void main() {
         expect(q.answer, inInclusiveRange(0, q.options.length - 1), reason: q.q);
       }
       expect(buildQuiz('mixed', const [], count: 50), hasLength(50));
-      expect(buildQuiz('facts', const [], count: 50).length, diplomacyFacts.length);
+      expect(buildQuiz('facts', const [], count: 50), hasLength(50));
+      expect(buildQuiz('vocab', const [], count: 50), hasLength(50));
     });
 
     test('plan focus swaps English items and keeps 30 minutes', () {

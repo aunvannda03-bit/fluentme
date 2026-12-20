@@ -26,6 +26,7 @@ class _ResearchLabScreenState extends ConsumerState<ResearchLabScreen> {
   String _level = 'B2';
   String? _topic;
   bool _paste = false;
+  bool _fromArticle = false;
   final _article = TextEditingController();
   Map<String, dynamic>? _r;
   String? _shownTopic;
@@ -48,10 +49,12 @@ class _ResearchLabScreenState extends ConsumerState<ResearchLabScreen> {
 
   Future<void> _generate() async {
     final pasted = _paste ? _article.text.trim() : '';
-    if (_paste && pasted.length < 200) {
-      showMessage(context, 'Paste at least a few paragraphs of the article.');
+    if (_paste && pasted.length < 3) {
+      showMessage(context, 'Type a topic or paste an article first.');
       return;
     }
+    // Short text is treated as your own topic; longer text as an article.
+    final ownTopic = _paste && pasted.length < 400;
     setState(() {
       _busy = true;
       _r = null;
@@ -60,13 +63,18 @@ class _ResearchLabScreenState extends ConsumerState<ResearchLabScreen> {
     try {
       final r = await ref.read(aiServiceProvider).run(
         AiTask.researchArticle,
-        {'topic': _paste ? 'the pasted article' : _topic, 'cefr': _level, if (_paste) 'article': pasted.length > 6000 ? pasted.substring(0, 6000) : pasted},
+        {
+          'topic': ownTopic ? pasted : (_paste ? 'the pasted article' : _topic),
+          'cefr': _level,
+          if (_paste && !ownTopic) 'article': pasted.length > 6000 ? pasted.substring(0, 6000) : pasted,
+        },
         validate: (j) => j['sections'] is List && (j['sections'] as List).isNotEmpty && cleanQuestions(j['questions']).length >= 3,
       );
       if (!mounted) return;
       setState(() {
         _r = r;
-        _shownTopic = _paste ? '${r['title'] ?? 'Your article'}' : _topic;
+        _shownTopic = ownTopic ? pasted : (_paste ? '${r['title'] ?? 'Your article'}' : _topic);
+        _fromArticle = _paste && !ownTopic;
       });
       if (!_paste && _topic != null) ref.read(appProvider.notifier).markSeen('lab.topics', [_topic!]);
     } on AiException catch (e) {
@@ -90,7 +98,7 @@ class _ResearchLabScreenState extends ConsumerState<ResearchLabScreen> {
             Row(children: [
               Expanded(child: ChoiceChip(label: const Text('Choose a topic'), selected: !_paste, onSelected: (_) => setState(() => _paste = false))),
               const SizedBox(width: 8),
-              Expanded(child: ChoiceChip(label: const Text('Paste an article'), selected: _paste, onSelected: (_) => setState(() => _paste = true))),
+              Expanded(child: ChoiceChip(label: const Text('My topic or article'), selected: _paste, onSelected: (_) => setState(() => _paste = true))),
             ]),
             const SizedBox(height: 12),
             if (!_paste)
@@ -103,10 +111,10 @@ class _ResearchLabScreenState extends ConsumerState<ResearchLabScreen> {
                 controller: _article,
                 minLines: 5,
                 maxLines: 10,
-                decoration: const InputDecoration(hintText: 'Paste a news or analysis article from a source you trust (for current events).'),
+                decoration: const InputDecoration(hintText: 'Type your own topic (short), or paste an article from a source you trust (long).'),
               ),
               const SizedBox(height: 6),
-              Text('The lab works only from the text you paste and keeps reported facts, analysis and disputed claims separate.',
+              Text('A short entry is used as your topic: the AI writes a balanced background explainer. A long entry is treated as an article: the lab works only from that text. Facts, analysis and disputed claims are kept separate.',
                   style: TextStyle(fontSize: 12, color: mutedText(context))),
             ],
             const SizedBox(height: 12),
@@ -151,9 +159,9 @@ class _ResearchLabScreenState extends ConsumerState<ResearchLabScreen> {
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             TagPill('CEFR $_level', filled: false),
-            TagPill(_paste ? 'Based on your pasted article' : 'AI-written explainer · not a news report', color: AppColors.aiEstimate, filled: false),
+            TagPill(_fromArticle ? 'Based on your pasted article' : 'AI-written explainer · not a news report', color: AppColors.aiEstimate, filled: false),
           ]),
-          if (!_paste) ...[
+          if (!_fromArticle) ...[
             const SizedBox(height: 6),
             Text('${r['as_of_note'] ?? 'Background knowledge may be out of date. For recent events, paste an article from a source you trust.'}',
                 style: TextStyle(fontSize: 12, color: mutedText(context))),

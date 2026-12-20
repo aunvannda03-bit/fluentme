@@ -3,8 +3,10 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/ai_service.dart';
+import '../../core/services/backend.dart';
 import '../../core/services/voice_services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/app_controller.dart';
@@ -158,6 +160,7 @@ class _IeltsExamScreenState extends ConsumerState<IeltsExamScreen> {
     final ai = ref.read(aiServiceProvider);
     final ctrl = ref.read(appProvider.notifier);
     final avoid = ctrl.data.seen['ielts.exam.topics'] ?? const [];
+    final refs = await _styleReferences();
     var next = 1;
     try {
       for (var p = 1; p <= _parts; p++) {
@@ -166,7 +169,11 @@ class _IeltsExamScreenState extends ConsumerState<IeltsExamScreen> {
         final expected = _listening ? 10 : (p == 3 ? 14 : 13);
         final r = await ai.run(
           _listening ? AiTask.ieltsListeningPart : AiTask.ieltsReadingSection,
-          _listening ? {'part': p} : {'section': p, 'avoid': [...avoid.reversed.take(10)]},
+          {
+            if (_listening) 'part': p else 'section': p,
+            if (!_listening) 'avoid': [...avoid.reversed.take(10)],
+            if (refs.isNotEmpty) 'style_reference': refs[Random().nextInt(refs.length)],
+          },
           validate: (j) => parseSection(j, 1, listening: _listening).questions.length == expected,
         );
         final s = parseSection(r, next, listening: _listening);
@@ -193,6 +200,34 @@ class _IeltsExamScreenState extends ConsumerState<IeltsExamScreen> {
       }
     });
     setState(() => _stage = _Stage.test);
+  }
+
+  /// Excerpts from IELTS tests the administrator published in the Library
+  /// (same skill), used only as a format and difficulty reference.
+  Future<List<String>> _styleReferences() async {
+    if (!Backend.signedIn) return const [];
+    try {
+      final rows = await Supabase.instance.client
+          .from('library_items')
+          .select('content_text')
+          .eq('category', 'ielts')
+          .eq('subcategory', widget.skill)
+          .eq('published', true)
+          .eq('status', 'ready')
+          .limit(10);
+      final r = Random();
+      return [
+        for (final row in rows)
+          if ('${row['content_text'] ?? ''}'.length > 400)
+            () {
+              final t = '${row['content_text']}';
+              final start = t.length > 2500 ? r.nextInt(t.length - 2500) : 0;
+              return t.substring(start, min(t.length, start + 2500));
+            }(),
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 
   Future<void> _play(int i) async {
