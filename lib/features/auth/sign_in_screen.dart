@@ -61,6 +61,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     try {
       if (_create) {
         final signedIn = await Account.signUp(_name.text, email, pw);
+        if (signedIn) _goHome();
         if (!signedIn && mounted) {
           setState(() => _error = 'Your account was created, but the server still asks for email confirmation. '
               'Check your inbox, or ask the administrator to turn confirmation off.');
@@ -68,6 +69,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       } else {
         await Account.signIn(email, pw);
       }
+      if (Account.signedIn) _goHome();
     } catch (e) {
       setState(() => _error = friendlyAuthError(e));
     } finally {
@@ -131,8 +133,28 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
+  bool _left = false;
+
+  /// Leaves the sign-in screen once a session exists (email or Google).
+  void _goHome() {
+    if (_left || !mounted) return;
+    _left = true;
+    context.go('/home');
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Signed in (including on return from Google): go straight to Home.
+    ref.listen<AsyncValue<Object?>>(authUserProvider, (_, next) {
+      if (next.hasError && mounted) {
+        setState(() => _error = 'Google sign-in did not finish: ${friendlyAuthError(next.error!)}');
+      } else if (next.value != null) {
+        _goHome();
+      }
+    });
+    if (ref.read(authUserProvider).value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _goHome());
+    }
     if (!Backend.ready) {
       return Scaffold(
         appBar: AppBar(title: const Text('Sign in')),

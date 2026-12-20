@@ -18,6 +18,8 @@ final authUserProvider = StreamProvider<User?>((ref) {
   if (!Backend.ready) return Stream.value(null);
   final auth = Supabase.instance.client.auth;
   return auth.onAuthStateChange.map((e) => e.session?.user ?? auth.currentUser);
+  // Errors (e.g. a failed Google return) arrive as stream errors and are
+  // shown on the sign-in screen.
 });
 
 /// True only for the FluentMe administrator (checked by the server).
@@ -80,6 +82,8 @@ abstract final class Account {
   static Future<void> changePassword(String password) => _auth.updateUser(UserAttributes(password: password));
 
   static Future<void> signOut() => _auth.signOut();
+
+  static bool get signedIn => Backend.ready && _auth.currentSession != null;
 }
 
 /// Uploads a compact progress summary for the signed-in learner (visible to

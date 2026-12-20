@@ -29,8 +29,9 @@ class FluentMeApp extends ConsumerWidget {
         if (p.name.isEmpty && name.isNotEmpty) p.name = name.length > 40 ? name.substring(0, 40) : name;
         p.onboarded = true;
       });
-      final loc = router.routerDelegate.currentConfiguration.uri.path;
-      if (const {'/sign-in', '/splash', '/onboarding', '/choose'}.contains(loc)) router.go('/home');
+      final config = router.routerDelegate.currentConfiguration;
+      final locations = {config.uri.path, for (final m in config.matches) m.matchedLocation};
+      if (locations.any(const {'/sign-in', '/splash', '/onboarding', '/choose'}.contains)) router.go('/home');
       if (before == null) {
         scaffoldMessengerKey.currentState?.showSnackBar(SnackBar(
           behavior: SnackBarBehavior.floating,
