@@ -45,13 +45,18 @@ class _CharactersScreenState extends ConsumerState<CharactersScreen> with Single
   bool _quiz = false;
   int _current = 0, _mistakes = 0, _missesThisStroke = 0;
   bool _hint = false;
-  List<Offset> _drawing = [];
+  bool _pointerDown = false;
+
+  /// The stroke being drawn. A notifier repaints only the canvas while the
+  /// finger moves, which keeps drawing smooth.
+  final _ink = ValueNotifier<List<Offset>>(const []);
   String? _message;
   DateTime _start = DateTime.now();
 
   @override
   void dispose() {
     _anim.dispose();
+    _ink.dispose();
     super.dispose();
   }
 
@@ -75,14 +80,14 @@ class _CharactersScreenState extends ConsumerState<CharactersScreen> with Single
         _mistakes = 0;
         _missesThisStroke = 0;
         _hint = false;
-        _drawing = [];
+        _ink.value = const [];
         _start = DateTime.now();
         _message = 'Draw stroke 1 with your finger.';
       });
 
   void _checkStroke(HanziData d, double size) {
-    final pts = _drawing;
-    setState(() => _drawing = []);
+    final pts = _ink.value;
+    _ink.value = const [];
     if (pts.length < 2 || _current >= d.strokes.length) return;
     final s = (size - 2 * _pad) / 1024;
     final user = [for (final p in pts) Offset((p.dx - _pad) / s, 900 - (p.dy - _pad) / s)];
@@ -100,7 +105,8 @@ class _CharactersScreenState extends ConsumerState<CharactersScreen> with Single
     }
 
     final avg = user.map(toPolyline).reduce((a, b) => a + b) / user.length;
-    final ok = dist(user.first, median.first) < 260 && dist(user.last, median.last) < 260 && avg < 170;
+    // Generous tolerances: finger drawing on a phone is less precise than a pen.
+    final ok = dist(user.first, median.first) < 300 && dist(user.last, median.last) < 300 && avg < 210;
     final n = d.strokes.length;
     setState(() {
       if (ok) {
@@ -144,7 +150,10 @@ class _CharactersScreenState extends ConsumerState<CharactersScreen> with Single
         error: (e, _) => const Center(child: Text('Character data could not be loaded.')),
         data: (all) {
           final d = all[_char]!;
-          return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
+          return ListView(
+              physics: _pointerDown ? const NeverScrollableScrollPhysics() : null,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+              children: [
             AppCard(
               child: Column(children: [
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -164,23 +173,49 @@ class _CharactersScreenState extends ConsumerState<CharactersScreen> with Single
                   return SizedBox(
                     width: size,
                     height: size,
-                    child: GestureDetector(
-                      onPanStart: _quiz ? (e) => setState(() => _drawing = [e.localPosition]) : null,
-                      onPanUpdate: _quiz ? (e) => setState(() => _drawing = [..._drawing, e.localPosition]) : null,
-                      onPanEnd: _quiz ? (_) => _checkStroke(d, size) : null,
-                      child: AnimatedBuilder(
-                        animation: _anim,
-                        builder: (context, _) => CustomPaint(
-                          painter: _HanziPainter(
-                            data: d,
-                            pad: _pad,
-                            dark: isDark(context),
-                            progress: _quiz ? _current.toDouble() : _anim.value * d.strokes.length,
-                            hintStroke: _quiz && _hint ? _current : null,
-                            drawing: _drawing,
-                            showOutline: true,
+                    // Raw pointer events: the page cannot steal the stroke.
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: _quiz
+                          ? (e) {
+                              setState(() => _pointerDown = true);
+                              _ink.value = [e.localPosition];
+                            }
+                          : null,
+                      onPointerMove: _quiz ? (e) => _ink.value = [..._ink.value, e.localPosition] : null,
+                      onPointerUp: _quiz
+                          ? (_) {
+                              setState(() => _pointerDown = false);
+                              _checkStroke(d, size);
+                            }
+                          : null,
+                      onPointerCancel: _quiz
+                          ? (_) {
+                              setState(() => _pointerDown = false);
+                              _ink.value = const [];
+                            }
+                          : null,
+                      child: RepaintBoundary(
+                        child: Stack(children: [
+                          AnimatedBuilder(
+                            animation: _anim,
+                            builder: (context, _) => CustomPaint(
+                              size: Size.square(size),
+                              painter: _HanziPainter(
+                                data: d,
+                                pad: _pad,
+                                dark: isDark(context),
+                                progress: _quiz ? _current.toDouble() : _anim.value * d.strokes.length,
+                                hintStroke: _quiz && _hint ? _current : null,
+                                showOutline: true,
+                              ),
+                            ),
                           ),
-                        ),
+                          ValueListenableBuilder<List<Offset>>(
+                            valueListenable: _ink,
+                            builder: (context, pts, _) => CustomPaint(size: Size.square(size), painter: _InkPainter(pts)),
+                          ),
+                        ]),
                       ),
                     ),
                   );
@@ -239,7 +274,6 @@ class _HanziPainter extends CustomPainter {
     required this.dark,
     required this.progress,
     required this.hintStroke,
-    required this.drawing,
     required this.showOutline,
   });
   final HanziData data;
@@ -247,7 +281,6 @@ class _HanziPainter extends CustomPainter {
   final bool dark;
   final double progress;
   final int? hintStroke;
-  final List<Offset> drawing;
   final bool showOutline;
 
   @override
@@ -289,20 +322,6 @@ class _HanziPainter extends CustomPainter {
     }
     canvas.restore();
 
-    if (drawing.length > 1) {
-      final p = Path()..moveTo(drawing.first.dx, drawing.first.dy);
-      for (final o in drawing.skip(1)) {
-        p.lineTo(o.dx, o.dy);
-      }
-      canvas.drawPath(
-          p,
-          Paint()
-            ..color = AppColors.chinese
-            ..strokeWidth = 9
-            ..style = PaintingStyle.stroke
-            ..strokeCap = StrokeCap.round
-            ..strokeJoin = StrokeJoin.round);
-    }
   }
 
   void _partial(Canvas canvas, int i, double frac, Color color) {
@@ -344,6 +363,34 @@ class _HanziPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _HanziPainter o) =>
-      o.progress != progress || o.drawing != drawing || o.hintStroke != hintStroke || o.data != data || o.dark != dark;
+      o.progress != progress || o.hintStroke != hintStroke || o.data != data || o.dark != dark;
 }
 
+
+/// Draws the learner's stroke as a smooth curve.
+class _InkPainter extends CustomPainter {
+  _InkPainter(this.points);
+  final List<Offset> points;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length - 1; i++) {
+      final mid = Offset((points[i].dx + points[i + 1].dx) / 2, (points[i].dy + points[i + 1].dy) / 2);
+      path.quadraticBezierTo(points[i].dx, points[i].dy, mid.dx, mid.dy);
+    }
+    path.lineTo(points.last.dx, points.last.dy);
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = AppColors.chinese
+          ..strokeWidth = 10
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
+  }
+
+  @override
+  bool shouldRepaint(covariant _InkPainter old) => old.points != points;
+}

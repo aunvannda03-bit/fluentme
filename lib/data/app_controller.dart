@@ -28,6 +28,7 @@ class AppController extends Notifier<AppState> {
   static const _kHsk = 'fm.hsk';
   static const _kDone = 'fm.done';
   static const _kDrafts = 'fm.drafts';
+  static const _kSeen = 'fm.seen';
 
   SharedPreferences get _prefs => ref.read(prefsProvider);
 
@@ -61,7 +62,15 @@ class AppController extends Notifier<AppState> {
         if (v is String) drafts['$k'] = v;
       });
     }
+    final seen = <String, List<String>>{};
+    final rawSeen = _read(_kSeen);
+    if (rawSeen is Map) {
+      rawSeen.forEach((k, v) {
+        if (v is List) seen['$k'] = [for (final x in v) '$x'];
+      });
+    }
     return AppData(
+      seen: seen,
       profile: Profile.fromJson(_read(_kProfile)),
       en: LanguageRecord.fromJson(_read(_kEn)),
       zh: LanguageRecord.fromJson(_read(_kZh)),
@@ -83,6 +92,7 @@ class AppController extends Notifier<AppState> {
         _kHsk => d.hsk.toJson(),
         _kDone => d.done,
         _kDrafts => d.drafts,
+        _kSeen => d.seen,
         _ => null,
       };
       if (value != null) _prefs.setString(p, jsonEncode(value));
@@ -237,9 +247,41 @@ class AppController extends Notifier<AppState> {
     _commit({_kDrafts});
   }
 
+  // ---------------------------------------------------------- content rotation
+  /// Remembers that an item from [pool] was shown (keeps the latest 300).
+  void markSeen(String pool, Iterable<String> ids) {
+    final list = data.seen.putIfAbsent(pool, () => []);
+    for (final id in ids) {
+      list.remove(id);
+      list.add(id);
+    }
+    if (list.length > 300) list.removeRange(0, list.length - 300);
+    _commit({_kSeen});
+  }
+
+  void resetSeen(String pool) {
+    data.seen.remove(pool);
+    _commit({_kSeen});
+  }
+
+  // ------------------------------------------------------------ custom words
+  bool addCustomWord(Lang lang, CustomWord w) {
+    final list = data.of(lang).custom;
+    if (list.any((x) => x.word.trim().toLowerCase() == w.word.trim().toLowerCase())) return false;
+    list.insert(0, w);
+    _commit({_langKey(lang)});
+    return true;
+  }
+
+  void deleteCustomWord(Lang lang, String word) {
+    data.of(lang).custom.removeWhere((x) => x.word == word);
+    data.of(lang).srs.remove(word);
+    _commit({_langKey(lang)});
+  }
+
   // ------------------------------------------------------------------ reset
   Future<void> deleteEverything() async {
-    for (final k in [_kProfile, _kEn, _kZh, _kIelts, _kHsk, _kDone, _kDrafts]) {
+    for (final k in [_kProfile, _kEn, _kZh, _kIelts, _kHsk, _kDone, _kDrafts, _kSeen]) {
       await _prefs.remove(k);
     }
     state = AppState(AppData(), state.revision + 1);

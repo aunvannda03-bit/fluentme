@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
+import 'account.dart';
 import 'backend.dart';
 
 /// Tasks the FluentMe AI backend understands. Prompts live on the server
@@ -14,7 +15,12 @@ enum AiTask {
   assessSpeaking('assess_speaking'),
   generatePractice('generate_practice'),
   generateTask1('generate_task1'),
-  example('example');
+  example('example'),
+  speakingQuestions('speaking_questions'),
+  generateTask2('generate_task2'),
+  topicVocab('topic_vocab'),
+  pronunciationSentences('pronunciation_sentences'),
+  defineWord('define_word');
 
   const AiTask(this.id);
   final String id;
@@ -42,6 +48,7 @@ abstract class AiService {
 
 final aiServiceProvider = Provider<AiService>((ref) {
   if (!AppConfig.backendConfigured || !Backend.ready) return const UnconfiguredAiService();
+  ref.watch(authUserProvider); // rebuild screens when the learner signs in or out
   return SupabaseAiService();
 });
 

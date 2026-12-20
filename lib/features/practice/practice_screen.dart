@@ -11,6 +11,7 @@ import '../../data/app_controller.dart';
 import '../../data/content/chinese_content.dart';
 import '../../data/content/english_content.dart';
 import '../../data/content/practice.dart';
+import '../../data/fresh.dart';
 import '../../data/models.dart';
 import '../../data/stats.dart';
 import '../../shared/widgets/common.dart';
@@ -57,10 +58,23 @@ class PracticeKind {
   }
 }
 
-/// Asks the AI tutor for a new practice set of the given kind.
-Future<PracticeSet> generatePracticeSet(WidgetRef ref, PracticeKind k) async {
-  final d = ref.read(appProvider).data;
+const chineseTopics = [
+  'greetings and names', 'numbers and prices', 'family members', 'food and drink', 'days and dates', 'where things are',
+  'the weather', 'hobbies', 'at school', 'at the shop', 'transport', 'telling the time', 'at the restaurant', 'my home',
+  'colours and clothes', 'the body and health', 'jobs', 'weekend plans',
+];
+
+/// Asks the AI tutor for a new practice set of the given kind, on a topic the
+/// learner has not practised recently.
+Future<PracticeSet> generatePracticeSet(WidgetRef ref, PracticeKind k, {String? topic, String? accent}) async {
+  final ctrl = ref.read(appProvider.notifier);
+  final d = ctrl.data;
   final st = Stats(d);
+  final topicPool = 'topics.${k.id}';
+  final usedTopics = d.seen[topicPool] ?? const <String>[];
+  final (pick, _) = pickFresh(k.lang == Lang.zh ? chineseTopics : englishTopics, usedTopics, (t) => t);
+  final chosen = topic ?? pick.first;
+  final avoid = [...(d.seen['practice.${k.id}'] ?? const <String>[]), ...usedTopics].reversed.take(25).toList();
   final result = await ref.read(aiServiceProvider).run(
     AiTask.generatePractice,
     {
@@ -68,11 +82,14 @@ Future<PracticeSet> generatePracticeSet(WidgetRef ref, PracticeKind k) async {
       'hsk_level': ?k.hskLevel,
       'en_level': d.profile.enLevel,
       'ielts_target': d.profile.ieltsTarget,
-      'topic': englishTopics[Random().nextInt(englishTopics.length)],
+      'topic': chosen,
+      'accent': accent ?? d.profile.accent,
+      'avoid': avoid,
       'weak_areas': [for (final w in st.topWeak(k.lang, 3)) w.key],
     },
     validate: (j) => PracticeSet.fromAi(j, k.lang, k.skill) != null,
   );
+  if (topic == null) ctrl.markSeen(topicPool, [chosen]);
   return PracticeSet.fromAi(result, k.lang, k.skill)!;
 }
 
@@ -86,17 +103,27 @@ class PracticeScreen extends ConsumerStatefulWidget {
 class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   late final PracticeKind k = PracticeKind.parse(widget.kind);
   PracticeSet? _set;
-  int _builtInIndex = 0;
   bool _loading = false;
   String? _error;
   int _round = 0;
 
+  String get _pool => 'practice.${k.id}';
+
   @override
   void initState() {
     super.initState();
+    final seen = ref.read(appProvider).data.seen[_pool] ?? const <String>[];
+    final ai = ref.read(aiServiceProvider);
     if (k.builtIn.isNotEmpty) {
-      _builtInIndex = Random().nextInt(k.builtIn.length);
-      _set = k.builtIn[_builtInIndex];
+      final (pick, exhausted) = pickFresh(k.builtIn, seen, (s) => s.title);
+      // Every built-in set done before: get a new one from the AI teacher.
+      if (exhausted && ai.available) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _generate());
+      } else {
+        _set = pick.first;
+      }
+    } else if (ai.available && !k.needsSearch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _generate());
     }
   }
 
@@ -118,11 +145,15 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     }
   }
 
-  void _nextBuiltIn() => setState(() {
-        _builtInIndex = (_builtInIndex + 1) % k.builtIn.length;
-        _set = k.builtIn[_builtInIndex];
-        _round++;
-      });
+  void _nextBuiltIn() {
+    final seen = ref.read(appProvider).data.seen[_pool] ?? const <String>[];
+    final (pick, _) = pickFresh([for (final s in k.builtIn) if (s.title != _set?.title) s], seen, (s) => s.title);
+    if (pick.isEmpty) return;
+    setState(() {
+      _set = pick.first;
+      _round++;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +181,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
             key: ValueKey(_round),
             set: _set!,
             onFinished: (score, max) {
+              ref.read(appProvider.notifier).markSeen(_pool, [_set!.title]);
               ref.read(appProvider.notifier).completeActivity(
                     planKey: k.planKey,
                     lang: k.lang,
@@ -173,8 +205,9 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
 
 /// Shows a practice set and marks the answers. Reused by the mock test.
 class PracticeView extends ConsumerStatefulWidget {
-  const PracticeView({super.key, required this.set, required this.onFinished, this.maxPlays = 2, this.finishLabel = 'Check answers'});
+  const PracticeView({super.key, required this.set, required this.onFinished, this.maxPlays = 2, this.finishLabel = 'Check answers', this.accent});
   final PracticeSet set;
+  final String? accent;
   final void Function(int score, int max) onFinished;
   final int maxPlays;
   final String finishLabel;
@@ -213,9 +246,9 @@ class _PracticeViewState extends ConsumerState<PracticeView> {
       _playsLeft--;
       _playing = true;
     });
-    final rate = ref.read(appProvider).data.profile.speechRate;
+    final p = ref.read(appProvider).data.profile;
     await _tts.speakDialogue([for (final l in widget.set.lines) (l.speaker, l.text)], widget.set.lang,
-        rate: widget.set.lang == Lang.zh ? min(rate, 0.9) : rate, cancelled: () => _disposed);
+        rate: widget.set.lang == Lang.zh ? min(p.speechRate, 0.9) : p.speechRate, accent: widget.accent ?? p.accent, cancelled: () => _disposed);
     if (mounted) setState(() => _playing = false);
   }
 

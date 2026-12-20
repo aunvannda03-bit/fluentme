@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +10,7 @@ import '../../core/utils/dates.dart';
 import '../../core/utils/ielts.dart';
 import '../../data/app_controller.dart';
 import '../../data/content/english_content.dart';
+import '../../data/fresh.dart';
 import '../../data/models.dart';
 import '../../shared/widgets/art.dart';
 import '../../shared/widgets/common.dart';
@@ -47,15 +47,20 @@ class _SpeakingQ {
 
 /// Three-part speaking practice. Reused by the mock test.
 class SpeakingView extends ConsumerStatefulWidget {
-  const SpeakingView({super.key, this.onFinished});
+  const SpeakingView({super.key, this.onFinished, this.fullTestOnly = false});
+
+  /// The mock test skips the start screen and runs all three parts.
+  final bool fullTestOnly;
   final void Function(double? band, List<String> strengths, List<String> weaknesses)? onFinished;
   @override
   ConsumerState<SpeakingView> createState() => _SpeakingViewState();
 }
 
 class _SpeakingViewState extends ConsumerState<SpeakingView> {
-  late final List<_SpeakingQ> _qs;
-  late final List<TextEditingController> _answers;
+  List<_SpeakingQ> _qs = const [];
+  List<TextEditingController> _answers = const [];
+  bool _started = false;
+  bool _preparing = false;
   int _i = 0;
   int _elapsed = 0;
   int _prep = 60, _talk = 120;
@@ -67,8 +72,7 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
   Map<String, dynamic>? _result;
   double? _band;
   Timer? _clock;
-  String _base = '';
-  final _start = DateTime.now();
+  DateTime _start = DateTime.now();
   late final TtsService _tts;
   late final SpeechService _speech;
   late final AppController _ctrl;
@@ -79,18 +83,60 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
     _tts = ref.read(ttsProvider);
     _speech = ref.read(speechProvider);
     _ctrl = ref.read(appProvider.notifier);
-    final r = math.Random();
-    final p1 = [...speakingPart1]..shuffle(r);
-    final p3 = [...speakingPart3]..shuffle(r);
-    final cue = speakingPart2[r.nextInt(speakingPart2.length)];
-    _qs = [
-      for (final q in p1.take(3)) _SpeakingQ(1, q),
-      _SpeakingQ(2, cue.topic, cue),
-      for (final q in p3.take(2)) _SpeakingQ(3, q),
+    if (widget.fullTestOnly) WidgetsBinding.instance.addPostFrameCallback((_) => _begin(null));
+  }
+
+  /// Builds a fresh question set: new AI questions when available, otherwise
+  /// questions from the bank that the learner has not seen recently.
+  Future<void> _begin(int? onlyPart) async {
+    setState(() => _preparing = true);
+    final seen = _ctrl.data.seen;
+    List<String>? p1, p3;
+    CueCard? cue;
+    final ai = ref.read(aiServiceProvider);
+    if (ai.available) {
+      try {
+        final r = await ai.run(
+          AiTask.speakingQuestions,
+          {'avoid': (seen['ielts.speaking.topics'] ?? const <String>[]).reversed.take(20).toList()},
+          validate: (j) => j['part1'] is List && j['part2'] is Map && j['part3'] is List,
+        );
+        p1 = [for (final q in r['part1'] as List) '$q'];
+        final c = r['part2'] as Map;
+        cue = CueCard('${c['topic']}', [for (final b in c['points'] as List) '$b']);
+        p3 = [for (final q in r['part3'] as List) '$q'];
+        _ctrl.markSeen('ielts.speaking.topics', ['${r['part1_topic'] ?? p1.first}', cue.topic]);
+      } on AiException {
+        p1 = null;
+      }
+    }
+    if (p1 == null || cue == null || p3 == null) {
+      final (a, _) = pickFresh(speakingPart1, seen['ielts.p1'] ?? const [], textId, n: onlyPart == 1 ? 5 : 3);
+      final (b, _) = pickFresh(speakingPart2, seen['ielts.p2'] ?? const [], (c) => textId(c.topic));
+      final (c, _) = pickFresh(speakingPart3, seen['ielts.p3'] ?? const [], textId, n: onlyPart == 3 ? 4 : 2);
+      p1 = a;
+      cue = b.first;
+      p3 = c;
+      _ctrl.markSeen('ielts.p1', a.map(textId));
+      _ctrl.markSeen('ielts.p2', [textId(cue.topic)]);
+      _ctrl.markSeen('ielts.p3', c.map(textId));
+    }
+    final qs = [
+      if (onlyPart == null || onlyPart == 1) for (final q in p1) _SpeakingQ(1, q),
+      if (onlyPart == null || onlyPart == 2) _SpeakingQ(2, cue.topic, cue),
+      if (onlyPart == null || onlyPart == 3) for (final q in p3) _SpeakingQ(3, q),
     ];
-    _answers = [for (final _ in _qs) TextEditingController()];
-    _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _ask());
+    if (!mounted) return;
+    setState(() {
+      _qs = qs;
+      _answers = [for (final _ in qs) TextEditingController()];
+      _i = 0;
+      _elapsed = 0;
+      _started = true;
+      _preparing = false;
+      _start = DateTime.now();
+    });
+    _ask();
   }
 
   @override
@@ -107,7 +153,7 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
   _SpeakingQ get _q => _qs[_i];
 
   void _tick() {
-    if (!mounted || _finished) return;
+    if (!mounted || _finished || !_started) return;
     setState(() {
       _elapsed++;
       if (_q.part == 2) {
@@ -122,7 +168,6 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
           if (_talk <= 0) _stopListening();
         }
       }
-      if (_listening && !_speech.isListening) _listening = false;
     });
   }
 
@@ -135,7 +180,7 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
         _prepping = true;
       });
     }
-    await _tts.speak(_q.spoken, Lang.en, rate: rate);
+    await _tts.speak(_q.spoken, Lang.en, rate: rate, accent: _ctrl.data.profile.accent);
   }
 
   Future<void> _toggleMic() async {
@@ -144,13 +189,10 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
       setState(() => _prepping = false);
     }
     await _tts.stop();
-    _base = _answers[_i].text.trim();
-    final ok = await _speech.start(Lang.en, (text, isFinal) {
-      if (!mounted) return;
-      final combined = [_base, text].where((s) => s.isNotEmpty).join(' ');
-      setState(() => _answers[_i].text = combined);
-      if (isFinal) _base = combined;
-    });
+    final index = _i;
+    final ok = await _speech.start(Lang.en, (text) {
+      if (mounted && _listening && _i == index) setState(() => _answers[index].text = text);
+    }, initialText: _answers[_i].text, accent: _ctrl.data.profile.accent);
     if (!mounted) return;
     if (!ok) {
       showMessage(context, 'Speech recognition is not available on this phone. You can type your answer instead.');
@@ -160,8 +202,11 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
   }
 
   Future<void> _stopListening() async {
-    await _speech.stop();
-    if (mounted) setState(() => _listening = false);
+    if (!_listening) return;
+    final index = _i;
+    setState(() => _listening = false);
+    final text = await _speech.stop();
+    if (mounted && text.trim().isNotEmpty) setState(() => _answers[index].text = text);
   }
 
   void _next() {
@@ -175,6 +220,7 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
   }
 
   Future<void> _finish() async {
+    if (!_started) return;
     await _stopListening();
     await _tts.stop();
     final answered = [for (var k = 0; k < _qs.length; k++) if (_answers[k].text.trim().split(RegExp(r'\s+')).length >= 5) k];
@@ -236,6 +282,7 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
   @override
   Widget build(BuildContext context) {
     if (_finished) return _resultsView();
+    if (!_started) return _startView();
     final q = _q;
     final rate = ref.watch(appProvider.select((s) => s.data.profile.speechRate));
     return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
@@ -322,6 +369,47 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
       const SizedBox(height: 6),
       Text('FluentMe assesses a transcript of what you say, so it can estimate fluency, vocabulary and grammar, but not pronunciation.',
           textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: mutedText(context))),
+    ]);
+  }
+
+  Widget _startView() {
+    final ai = ref.watch(aiServiceProvider);
+    if (_preparing || widget.fullTestOnly) {
+      return const Center(child: LoadingRow('Preparing new questions…'));
+    }
+    Widget option(IconData icon, Color color, String title, String sub, int? part) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: AppCard(
+            onTap: () => _begin(part),
+            child: Row(children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14)),
+                child: Icon(icon, color: color),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  Text(sub, style: TextStyle(fontSize: 13, color: mutedText(context))),
+                ]),
+              ),
+              const Icon(Icons.chevron_right_rounded),
+            ]),
+          ),
+        );
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+      ClipRRect(borderRadius: BorderRadius.circular(18), child: const SizedBox(height: 150, child: ExaminerArt())),
+      const SizedBox(height: 14),
+      const Text('Choose your practice', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+      Text(ai.available ? 'You get new questions every time.' : 'Questions rotate so you do not get the same ones again.',
+          style: TextStyle(color: mutedText(context))),
+      const SizedBox(height: 12),
+      option(Icons.assignment_rounded, AppColors.chinese, 'Full test', 'Parts 1, 2 and 3 · about 12 minutes', null),
+      option(Icons.chat_bubble_rounded, AppColors.english, 'Part 1 · Introduction', 'Short questions on familiar topics', 1),
+      option(Icons.style_rounded, AppColors.amber, 'Part 2 · Cue card', '1 minute to prepare, up to 2 minutes to speak', 2),
+      option(Icons.forum_rounded, AppColors.writing, 'Part 3 · Discussion', 'Deeper questions with opinions and reasons', 3),
     ]);
   }
 

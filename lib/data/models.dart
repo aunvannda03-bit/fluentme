@@ -221,6 +221,36 @@ class SrsCard {
       : null;
 }
 
+/// A word the learner added to their own flashcards.
+class CustomWord {
+  CustomWord({required this.word, required this.meaning, this.pinyin, this.example, DateTime? added})
+      : added = added ?? DateTime.now();
+  final String word;
+  final String meaning;
+  final String? pinyin;
+  final String? example;
+  final DateTime added;
+
+  Map<String, dynamic> toJson() => {
+        'w': word,
+        'm': meaning,
+        if (pinyin != null) 'py': pinyin,
+        if (example != null) 'ex': example,
+        'a': added.millisecondsSinceEpoch,
+      };
+
+  static CustomWord? fromJson(Object? j) {
+    if (j is! Map || j['w'] is! String || j['m'] is! String) return null;
+    return CustomWord(
+      word: j['w'] as String,
+      meaning: j['m'] as String,
+      pinyin: j['py'] as String?,
+      example: j['ex'] as String?,
+      added: j['a'] is int ? DateTime.fromMillisecondsSinceEpoch(j['a'] as int) : null,
+    );
+  }
+}
+
 /// Everything recorded for one language. English and Chinese are stored under
 /// separate keys and never share a record.
 class LanguageRecord {
@@ -230,19 +260,23 @@ class LanguageRecord {
     List<ChatSession>? sessions,
     List<Correction>? corrections,
     Map<String, int>? weak,
+    List<CustomWord>? custom,
   })  : log = log ?? [],
         srs = srs ?? {},
         sessions = sessions ?? [],
         corrections = corrections ?? [],
-        weak = weak ?? {};
+        weak = weak ?? {},
+        custom = custom ?? [];
 
   final List<LogEntry> log;
   final Map<String, SrsCard> srs;
   final List<ChatSession> sessions;
   final List<Correction> corrections;
   final Map<String, int> weak;
+  final List<CustomWord> custom;
 
   Map<String, dynamic> toJson() => {
+        'custom': custom.map((c) => c.toJson()).toList(),
         'log': log.map((e) => e.toJson()).toList(),
         'srs': srs.map((k, v) => MapEntry(k, v.toJson())),
         'ses': sessions.map((s) => s.toJson()).toList(),
@@ -273,6 +307,7 @@ class LanguageRecord {
       sessions: [for (final s in (j['ses'] as List? ?? const [])) ?ChatSession.fromJson(s)],
       corrections: [for (final c in (j['cor'] as List? ?? const [])) ?Correction.fromJson(c)],
       weak: weak,
+      custom: [for (final c in (j['custom'] as List? ?? const [])) ?CustomWord.fromJson(c)],
     );
   }
 }
@@ -289,6 +324,7 @@ class Profile {
     this.autoSpeak = true,
     this.onboarded = false,
     this.darkMode = 'system',
+    this.accent = 'en-GB',
   });
 
   String name;
@@ -305,6 +341,9 @@ class Profile {
   bool onboarded;
   String darkMode;
 
+  /// English voice and speech recognition: 'en-GB' (British) or 'en-US'.
+  String accent;
+
   int get dailyGoal => enMinutes + zhMinutes;
 
   Map<String, dynamic> toJson() => {
@@ -318,6 +357,7 @@ class Profile {
         'autoSpeak': autoSpeak,
         'onboarded': onboarded,
         'dark': darkMode,
+        'accent': accent,
       };
 
   static Profile fromJson(Object? j) {
@@ -333,6 +373,7 @@ class Profile {
       autoSpeak: j['autoSpeak'] != false,
       onboarded: j['onboarded'] == true,
       darkMode: '${j['dark'] ?? 'system'}',
+      accent: j['accent'] == 'en-US' ? 'en-US' : 'en-GB',
     );
   }
 }
@@ -463,13 +504,15 @@ class AppData {
     HskRecord? hsk,
     Map<String, List<String>>? done,
     Map<String, String>? drafts,
+    Map<String, List<String>>? seen,
   })  : profile = profile ?? Profile(),
         en = en ?? LanguageRecord(),
         zh = zh ?? LanguageRecord(),
         ielts = ielts ?? IeltsRecord(),
         hsk = hsk ?? HskRecord(),
         done = done ?? {},
-        drafts = drafts ?? {};
+        drafts = drafts ?? {},
+        seen = seen ?? {};
 
   final Profile profile;
   final LanguageRecord en;
@@ -480,6 +523,10 @@ class AppData {
   /// Plan items completed, by local date key (yyyy-mm-dd).
   final Map<String, List<String>> done;
   final Map<String, String> drafts;
+
+  /// Practice items already shown, by pool (e.g. 'ielts.p1'), so the app can
+  /// rotate content instead of repeating it.
+  final Map<String, List<String>> seen;
 
   LanguageRecord of(Lang l) => l == Lang.en ? en : zh;
 }

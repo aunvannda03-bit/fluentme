@@ -7,16 +7,19 @@ import '../../core/theme/app_colors.dart';
 import '../../data/app_controller.dart';
 import '../../data/content/chinese_content.dart';
 import '../../data/content/english_content.dart';
+import '../../data/content/fluency_content.dart';
 import '../../data/content/practice.dart';
 import '../../data/models.dart';
 import '../../data/stats.dart';
 import '../../shared/widgets/common.dart';
+import '../fluency/fluency_session_screen.dart';
 
 /// Conversation with the English or Chinese AI teacher. The two teachers use
 /// separate configurations and separate learning records.
 class ChatScreen extends ConsumerStatefulWidget {
-  const ChatScreen({super.key, required this.lang, this.scenarioIndex = 0, this.sessionId});
+  const ChatScreen({super.key, required this.lang, this.scenarioIndex = 0, this.sessionId, this.fluency});
   final Lang lang;
+  final FluencyConfig? fluency;
   final int scenarioIndex;
   final String? sessionId;
   @override
@@ -30,8 +33,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _busy = false;
   bool _listening = false;
   int _learnerTurns = 0;
-  String _base = '';
   final _start = DateTime.now();
+  String get _accent => widget.fluency?.accent ?? _ctrl.data.profile.accent;
   late final AppController _ctrl;
   late final TtsService _tts;
   late final SpeechService _speech;
@@ -48,8 +51,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final existing = widget.sessionId == null ? null : rec.sessions.where((s) => s.id == widget.sessionId).firstOrNull;
     final scenarios = _zh ? chineseScenarios : englishScenarios;
     final sc = scenarios[widget.scenarioIndex.clamp(0, scenarios.length - 1)];
+    final fl = widget.fluency;
+    final id = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
     _session = existing ??
-        ChatSession(id: DateTime.now().microsecondsSinceEpoch.toRadixString(36), title: sc.title, scenario: sc.description, updated: DateTime.now());
+        (fl != null
+            ? ChatSession(
+                id: id,
+                title: '${fl.topic.title} · ${fl.mode.label}',
+                scenario: fl.mode == FluencyMode.roleplay ? 'Role-play: ${fl.topic.role}.' : 'Topic: ${fl.topic.title}.',
+                updated: DateTime.now())
+            : ChatSession(id: id, title: sc.title, scenario: sc.description, updated: DateTime.now()));
+    // English Fluency: the AI teacher opens the conversation in its role.
+    if (fl != null && _session.messages.isEmpty && ref.read(aiServiceProvider).available) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ask());
+    }
   }
 
   @override
@@ -77,23 +92,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _toggleMic() async {
     if (_listening) {
-      await _speech.stop();
       setState(() => _listening = false);
+      await _speech.stop();
       return;
     }
     await _tts.stop();
-    _base = _input.text.trim();
-    final ok = await _speech.start(widget.lang, (text, isFinal) {
-      if (!mounted) return;
-      final combined = [_base, text].where((s) => s.isNotEmpty).join(' ');
-      setState(() {
-        _input.text = combined;
-        if (isFinal) {
-          _base = combined;
-          _listening = false;
-        }
-      });
-    });
+    final ok = await _speech.start(widget.lang, (text) {
+      if (mounted && _listening) setState(() => _input.text = text);
+    }, initialText: _input.text, accent: _accent);
     if (!mounted) return;
     if (!ok) {
       showMessage(context, 'Speech recognition is not available on this phone. You can type instead.');
@@ -105,28 +111,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Future<void> _send() async {
     final text = _input.text.trim();
     if (text.isEmpty || _busy) return;
+    // Stop listening first so late speech results cannot refill the box.
     if (_listening) {
-      await _speech.stop();
       _listening = false;
+      await _speech.stop();
     }
-    final d = _ctrl.data;
-    final st = Stats(d);
+    _input.clear();
     final msg = ChatMessage(fromLearner: true, text: text.length > 800 ? text.substring(0, 800) : text);
     setState(() {
       _session.messages.add(msg);
-      _input.clear();
-      _busy = true;
       _learnerTurns++;
     });
+    await _ask(learnerMessage: msg);
+  }
+
+  Future<void> _ask({ChatMessage? learnerMessage}) async {
+    final d = _ctrl.data;
+    final st = Stats(d);
+    setState(() => _busy = true);
     _scrollDown();
     try {
       final history = [
         for (final m in _session.messages.reversed.take(14).toList().reversed) {'role': m.fromLearner ? 'learner' : 'teacher', 'text': m.text},
       ];
+      final fl = widget.fluency;
       final r = await ref.read(aiServiceProvider).run(
         _zh ? AiTask.chatChinese : AiTask.chatEnglish,
         {
           'scenario': {'title': _session.title, 'description': _session.scenario},
+          'fluency': ?fl?.toJson(),
           'history': history,
           'en_level': d.profile.enLevel,
           'ielts_target': d.profile.ieltsTarget,
@@ -135,9 +148,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         },
         validate: (j) => _zh ? (j['hanzi'] is String && (j['hanzi'] as String).isNotEmpty) : (j['reply'] is String && (j['reply'] as String).isNotEmpty),
       );
-      final corrections = [for (final c in (r['corrections'] as List? ?? const [])) ?Correction.fromAi(c, from: _session.title)].take(4).toList();
-      msg.corrections.addAll(corrections);
-      _ctrl.addCorrections(widget.lang, corrections);
+      if (learnerMessage != null) {
+        final corrections = [for (final c in (r['corrections'] as List? ?? const [])) ?Correction.fromAi(c, from: _session.title)].take(4).toList();
+        learnerMessage.corrections.addAll(corrections);
+        _ctrl.addCorrections(widget.lang, corrections);
+      }
       final words = _zh
           ? [for (final w in (r['new_words'] as List? ?? const [])) if (w is Map) '${w['hanzi']} ${w['pinyin']} · ${w['english']}']
           : [for (final w in (r['vocab'] as List? ?? const [])) if (w is Map) '${w['word']} · ${w['meaning']}'];
@@ -146,13 +161,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           : ChatMessage(fromLearner: false, text: r['reply'] as String, words: words.take(2).toList());
       setState(() => _session.messages.add(reply));
       _ctrl.saveSession(widget.lang, _session);
-      if (d.profile.autoSpeak) _tts.speak(reply.text, widget.lang, rate: d.profile.speechRate);
+      if (d.profile.autoSpeak) _tts.speak(reply.text, widget.lang, rate: d.profile.speechRate, accent: _accent);
     } on AiException catch (e) {
-      setState(() {
-        _session.messages.remove(msg);
-        _input.text = text;
-        _learnerTurns--;
-      });
+      if (learnerMessage != null) {
+        setState(() {
+          _session.messages.remove(learnerMessage);
+          _input.text = learnerMessage.text;
+          _learnerTurns--;
+        });
+      }
       if (mounted) showMessage(context, e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -169,15 +186,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Column(children: [
-          Text('${widget.lang.label} AI Teacher', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          Text(_session.title, style: TextStyle(fontSize: 12.5, color: mutedText(context))),
+          Text(widget.fluency == null ? '${widget.lang.label} AI Teacher' : widget.fluency!.topic.title,
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          Text(widget.fluency == null ? _session.title : '${widget.fluency!.mode.label} · ${_teacherLabel(widget.fluency!.teacher)}',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: mutedText(context))),
         ]),
+        actions: [
+          if (widget.fluency != null)
+            SessionTimer(minutes: widget.fluency!.minutes, onDone: () => showTimeUp(context, onFinish: () => Navigator.of(context).maybePop())),
+        ],
       ),
       body: Column(children: [
         Expanded(
           child: ListView(controller: _scroll, padding: const EdgeInsets.all(16), children: [
             if (!ai.available) ...[AiUnavailableCard(ai.unavailableReason ?? ''), const SizedBox(height: 12)],
-            _Bubble(
+            if (widget.fluency == null) _Bubble(
               learner: false,
               child: Text(_zh
                   ? '你好！(Nǐ hǎo!) ${_session.scenario} Write in Chinese, pinyin or English, and I will help you say it.'
@@ -194,7 +217,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         else
                           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Expanded(child: Text(m.text, style: const TextStyle(fontSize: 15.5))),
-                            SpeakButton(m.text, Lang.en, size: 34),
+                            SpeakButton(m.text, Lang.en, size: 34, accent: _accent),
                           ]),
                         if (_zh && mode != 'full' && m.english != null)
                           Theme(
@@ -275,6 +298,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 }
+
+String _teacherLabel(String t) => switch (t) { 'professional' => 'Professional', 'ielts' => 'Strict IELTS Coach', _ => 'Friendly' };
 
 class _Bubble extends StatelessWidget {
   const _Bubble({required this.learner, required this.child});

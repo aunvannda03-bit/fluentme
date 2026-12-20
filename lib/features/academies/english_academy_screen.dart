@@ -18,14 +18,14 @@ class EnglishAcademyScreen extends ConsumerWidget {
     final d = ref.watch(appProvider).data;
     final st = Stats(d);
     final areas = [
-      ('Speaking', 'speaking', 'AI teacher conversation with corrections', '/chat/en'),
+      ('English Fluency', 'speaking', '13 topics · conversation, role-play, pronunciation', '/fluency'),
+      ('IELTS Speaking', 'speaking', 'Parts 1, 2 and 3 with new questions', '/ielts/speaking'),
       ('Listening', 'listening', 'British conversations and questions', '/practice/en-listening'),
       ('Reading', 'reading', 'Academic passages', '/practice/en-reading'),
       ('Writing', 'writing', 'Journal, IELTS Task 1 and Task 2', '/ielts/writing'),
       ('Grammar', 'grammar', 'Drills focused on your mistakes', '/practice/en-grammar'),
       ('Vocabulary', 'vocabulary', '${st.studied(Lang.en)} academic words studied', '/flashcards/en'),
       ('English News', 'reading', 'Summaries of real news with questions', '/practice/en-news'),
-      ('Professional English', 'speaking', 'Interviews, meetings and diplomacy roleplays', '/roleplay/en'),
     ];
     return Scaffold(
       body: ListView(padding: EdgeInsets.zero, children: [

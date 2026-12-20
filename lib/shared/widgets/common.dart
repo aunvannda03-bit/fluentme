@@ -211,14 +211,16 @@ class AreaRow extends StatelessWidget {
 
 /// Round speaker button that reads text aloud with the device voice.
 class SpeakButton extends ConsumerWidget {
-  const SpeakButton(this.text, this.lang, {super.key, this.size = 40, this.filled = false});
+  const SpeakButton(this.text, this.lang, {super.key, this.size = 40, this.filled = false, this.accent});
   final String text;
   final Lang lang;
+  final String? accent;
   final double size;
   final bool filled;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rate = ref.watch(appProvider.select((s) => s.data.profile.speechRate));
+    final profileAccent = ref.watch(appProvider.select((s) => s.data.profile.accent));
     return SizedBox(
       width: size,
       height: size,
@@ -226,7 +228,7 @@ class SpeakButton extends ConsumerWidget {
         style: filled ? IconButton.styleFrom(backgroundColor: AppColors.blue, foregroundColor: Colors.white) : null,
         padding: EdgeInsets.zero,
         tooltip: 'Play audio',
-        onPressed: () => ref.read(ttsProvider).speak(text, lang, rate: rate),
+        onPressed: () => ref.read(ttsProvider).speak(text, lang, rate: rate, accent: accent ?? profileAccent),
         icon: Icon(Icons.volume_up_rounded, size: size * 0.5),
       ),
     );

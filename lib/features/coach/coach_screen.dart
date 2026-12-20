@@ -55,7 +55,7 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
         Row(children: [teacher(Lang.en), const SizedBox(width: 12), teacher(Lang.zh)]),
         const SectionTitle('Roleplay'),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          ActionChip(avatar: const Icon(Icons.work_rounded, size: 18), label: const Text('English scenarios'), onPressed: () => context.push('/roleplay/en')),
+          ActionChip(avatar: const Icon(Icons.work_rounded, size: 18), label: const Text('English Fluency topics'), onPressed: () => context.push('/fluency')),
           ActionChip(avatar: const Icon(Icons.storefront_rounded, size: 18), label: const Text('Chinese scenarios'), onPressed: () => context.push('/roleplay/zh')),
           ActionChip(avatar: const Icon(Icons.mic_rounded, size: 18), label: const Text('IELTS examiner'), onPressed: () => context.push('/ielts/speaking')),
         ]),

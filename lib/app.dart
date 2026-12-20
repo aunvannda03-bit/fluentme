@@ -1,9 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/routing/app_router.dart';
+import 'core/services/account.dart';
 import 'core/theme/app_theme.dart';
 import 'data/app_controller.dart';
+
+final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class FluentMeApp extends ConsumerWidget {
   const FluentMeApp({super.key});
@@ -12,9 +16,33 @@ class FluentMeApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
     final mode = ref.watch(appProvider.select((s) => s.data.profile.darkMode));
+    ref.watch(summarySyncProvider);
+
+    // Smooth sign-in: when a learner signs in (password or Google), adopt
+    // their name, skip onboarding if needed and go straight to Home.
+    ref.listen<AsyncValue<User?>>(authUserProvider, (prev, next) {
+      final before = prev?.value, user = next.value;
+      if (user == null || before?.id == user.id) return;
+      final meta = user.userMetadata ?? const {};
+      final name = '${meta['display_name'] ?? meta['full_name'] ?? meta['name'] ?? ''}'.trim();
+      ref.read(appProvider.notifier).updateProfile((p) {
+        if (p.name.isEmpty && name.isNotEmpty) p.name = name.length > 40 ? name.substring(0, 40) : name;
+        p.onboarded = true;
+      });
+      final loc = router.routerDelegate.currentConfiguration.uri.path;
+      if (const {'/sign-in', '/splash', '/onboarding', '/choose'}.contains(loc)) router.go('/home');
+      if (before == null) {
+        scaffoldMessengerKey.currentState?.showSnackBar(SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('Welcome${name.isEmpty ? '' : ', ${name.split(' ').first}'}! You are signed in.'),
+        ));
+      }
+    });
+
     return MaterialApp.router(
       title: 'FluentMe',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: scaffoldMessengerKey,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: switch (mode) {

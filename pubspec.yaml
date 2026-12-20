@@ -1,7 +1,7 @@
 name: fluentme
 description: "FluentMe: British English, IELTS Academic, Mandarin Chinese and HSK 3.0"
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+1
 
 environment:
   sdk: ^3.14.3

@@ -77,9 +77,34 @@ jobs:
         if: env.SCAFFOLDED != '1'
         run: flutter test
 
+      # Stable release signing: created once from the KEYSTORE_PASSWORD secret
+      # and committed (password-protected). Without the secret, debug signing.
+      - name: Release signing key
+        if: env.SCAFFOLDED != '1'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::KEYSTORE_PASSWORD is not set; this APK uses a temporary debug key."
+            exit 0
+          fi
+          KS=android/app/fluentme-release.jks
+          if [ ! -f "$KS" ]; then
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias fluentme -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" -dname "CN=FluentMe, O=Aun Vannda"
+            if [ "${{ github.event_name }}" = "push" ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+              git add -f "$KS"
+              git commit -m "Add release signing key (password-protected)"
+              git pull --rebase origin main && git push origin HEAD:main
+            fi
+          fi
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=fluentme\nstoreFile=fluentme-release.jks\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > android/key.properties
+
       - name: Build release APK
         if: env.SCAFFOLDED != '1'
-        run: flutter build apk --release --dart-define-from-file=env.json
+        run: flutter build apk --release --dart-define-from-file=env.json --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
 
       # Optional: the account's artifact storage quota may be full. The APK is
       # always published as a GitHub Release below, which does not use it.

@@ -20,7 +20,7 @@ class AcademiesScreen extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           _grid(context, const [
-            ('English Fluency', 'speaking', '/chat/en'),
+            ('English Fluency', 'speaking', '/fluency'),
             ('IELTS Preparation', 'writing', '/ielts'),
             ('Speaking', 'speaking', '/ielts/speaking'),
             ('Listening', 'listening', '/practice/en-listening'),

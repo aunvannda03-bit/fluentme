@@ -6,6 +6,9 @@ import 'package:fluentme/data/content/english_content.dart';
 import 'package:fluentme/data/content/practice.dart';
 import 'package:fluentme/data/models.dart';
 import 'package:fluentme/data/stats.dart';
+import 'package:fluentme/data/fresh.dart';
+import 'package:fluentme/data/content/fluency_content.dart';
+import 'package:fluentme/features/practice/flashcards_screen.dart' show deckFor;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -141,6 +144,63 @@ void main() {
       for (final set in toneSets) {
         expect(set, hasLength(4));
       }
+    });
+  });
+
+  group('Content rotation', () {
+    test('unseen items come first, then the least recently seen', () {
+      final items = ['a', 'b', 'c', 'd'];
+      final (first, exhausted1) = pickFresh(items, ['a', 'b'], (x) => x, n: 2);
+      expect(first.toSet(), {'c', 'd'});
+      expect(exhausted1, isFalse);
+      final (second, exhausted2) = pickFresh(items, ['b', 'c', 'd', 'a'], (x) => x, n: 2);
+      expect(exhausted2, isTrue);
+      expect(second, ['b', 'c']); // oldest seen first
+    });
+
+    test('a full speaking bank cycles through every question before repeating', () {
+      final seen = <String>[];
+      final shown = <String>{};
+      for (var i = 0; i < speakingPart1.length ~/ 3; i++) {
+        final (pick, _) = pickFresh(speakingPart1, seen, textId, n: 3);
+        for (final q in pick) {
+          expect(shown.add(q), isTrue, reason: 'repeated: $q');
+          seen.add(textId(q));
+        }
+      }
+    });
+
+    test('text ids are stable and distinct', () {
+      expect(textId('hello'), textId('hello'));
+      expect(textId('hello'), isNot(textId('hello!')));
+    });
+  });
+
+  group('Custom words and settings', () {
+    test('custom words join the flashcard deck and survive JSON', () {
+      final d = AppData();
+      d.zh.custom.add(CustomWord(word: '咖啡', meaning: 'coffee', pinyin: 'kāfēi'));
+      final deck = deckFor(d, Lang.zh);
+      expect(deck.first.word, '咖啡');
+      expect(deck.length, chineseWords.length + 1);
+      final back = LanguageRecord.fromJson(jsonDecode(jsonEncode(d.zh.toJson())));
+      expect(back.custom.single.pinyin, 'kāfēi');
+      expect(deckFor(d, Lang.en).length, englishWords.length);
+    });
+
+    test('accent setting round-trips and defaults to British', () {
+      expect(Profile.fromJson({}).accent, 'en-GB');
+      expect(Profile.fromJson(Profile(accent: 'en-US').toJson()).accent, 'en-US');
+      expect(Profile.fromJson({'accent': 'xx'}).accent, 'en-GB');
+    });
+
+    test('fluency config round-trips', () {
+      const c = FluencyConfig(topicId: 'negotiation', level: 'advanced', mode: FluencyMode.roleplay, teacher: 'ielts', accent: 'en-US', minutes: 15);
+      final back = FluencyConfig.fromJson(jsonDecode(jsonEncode(c.toJson())))!;
+      expect(back.topic.title, 'Negotiation & Persuasion');
+      expect(back.mode, FluencyMode.roleplay);
+      expect(back.minutes, 15);
+      expect(fluencyTopics, hasLength(13));
     });
   });
 }

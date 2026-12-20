@@ -4,48 +4,388 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/config/app_info.dart';
+import '../../core/services/account.dart';
 import '../../core/services/backend.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/app_controller.dart';
+import '../../data/models.dart';
+import '../../data/stats.dart';
 import '../../shared/widgets/common.dart';
 import '../onboarding/onboarding_screen.dart';
 
-class ProfileScreen extends ConsumerStatefulWidget {
+const _displayLabels = {'full': 'Characters + pinyin + English', 'py': 'Characters + pinyin', 'hz': 'Characters only'};
+const _themeLabels = {'system': 'Automatic', 'light': 'Light', 'dark': 'Dark'};
+const _rateLabels = {0.8: 'Slower', 1.0: 'Normal', 1.2: 'Faster'};
+const _accentLabels = {'en-GB': 'British English', 'en-US': 'American English'};
+
+class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
-  @override
-  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
-}
-
-class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  late final _name = TextEditingController(text: ref.read(appProvider).data.profile.name);
 
   @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = ref.watch(appProvider).data;
+    final p = d.profile;
+    final ctrl = ref.read(appProvider.notifier);
+    final st = Stats(d);
+    final user = ref.watch(authUserProvider).value;
+    final isAdmin = ref.watch(isAdminProvider).value == true;
+    final avatarUrl = user?.userMetadata?['avatar_url'] as String?;
+    final provider = user?.appMetadata['provider'] as String?;
+
+    Future<T?> choose<T>(String title, Map<T, String> options, T current) => showModalBottomSheet<T>(
+          context: context,
+          showDragHandle: true,
+          builder: (c) => SafeArea(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(padding: const EdgeInsets.fromLTRB(24, 0, 24, 8), child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+              for (final e in options.entries)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  title: Text(e.value),
+                  trailing: e.key == current ? const Icon(Icons.check_circle_rounded, color: AppColors.blue) : null,
+                  onTap: () => Navigator.pop(c, e.key),
+                ),
+              const SizedBox(height: 8),
+            ]),
+          ),
+        );
+
+    return Scaffold(
+      body: ListView(padding: EdgeInsets.zero, children: [
+        // ------------------------------------------------------------ header
+        Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(colors: [AppColors.navyLight, AppColors.navy], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+          ),
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+              child: Column(children: [
+                Row(children: [
+                  const Text('Profile', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Edit name',
+                    onPressed: () => _editName(context, ref, p.name),
+                    icon: const Icon(Icons.edit_rounded, color: Colors.white),
+                  ),
+                ]),
+                const SizedBox(height: 6),
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [AppColors.amber, Color(0xFFFFD37A)])),
+                    child: CircleAvatar(
+                      radius: 34,
+                      backgroundColor: Colors.white,
+                      foregroundImage: avatarUrl != null && avatarUrl.startsWith('https://') ? NetworkImage(avatarUrl) : null,
+                      child: Text(p.name.isEmpty ? '🙂' : p.name.characters.first.toUpperCase(),
+                          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(p.name.isEmpty ? 'Learner' : p.name,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                      Text(user?.email ?? 'Not signed in · progress saved on this phone',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 6, runSpacing: 6, children: [
+                        _pill('EN ${p.enLevel}'),
+                        _pill('IELTS ${p.ieltsTarget.toStringAsFixed(1)}'),
+                        _pill('HSK ${d.hsk.target}'),
+                        if (isAdmin) _pill('Admin', color: AppColors.amber, dark: true),
+                      ]),
+                    ]),
+                  ),
+                ]),
+                const SizedBox(height: 18),
+                Row(children: [
+                  _headerStat('${st.streak()}', 'day streak', Icons.local_fire_department_rounded),
+                  _headerStat('${st.totalMinutes(Lang.en) + st.totalMinutes(Lang.zh)}', 'minutes', Icons.timer_rounded),
+                  _headerStat('${st.known(Lang.en) + st.known(Lang.zh)}', 'words known', Icons.style_rounded),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+
+        // ----------------------------------------------------------- account
+        _Section('Account', [
+          if (!AppConfig.backendConfigured || !Backend.ready)
+            const _Tile(icon: Icons.cloud_off_rounded, color: Color(0xFF8A94A6), title: 'Server not connected', subtitle: 'AI features are off in this build')
+          else if (user == null)
+            _Tile(
+              icon: Icons.login_rounded,
+              color: AppColors.blue,
+              title: 'Sign in or create account',
+              subtitle: 'Google or email · unlocks the AI teachers',
+              onTap: () => context.push('/sign-in'),
+            )
+          else ...[
+            _Tile(
+              icon: provider == 'google' ? Icons.g_mobiledata_rounded : Icons.mail_rounded,
+              color: AppColors.english,
+              title: 'Signed in',
+              value: provider == 'google' ? 'Google' : 'Email',
+            ),
+            if (isAdmin)
+              _Tile(icon: Icons.admin_panel_settings_rounded, color: AppColors.amber, title: 'Admin dashboard', subtitle: 'Learners and password requests', onTap: () => context.push('/admin')),
+            if (provider != 'google')
+              _Tile(icon: Icons.password_rounded, color: AppColors.writing, title: 'Change password', onTap: () => _changePassword(context)),
+            _Tile(
+              icon: Icons.logout_rounded,
+              color: const Color(0xFF8A94A6),
+              title: 'Sign out',
+              onTap: () async {
+                await Account.signOut();
+                if (context.mounted) showMessage(context, 'Signed out. Your progress stays on this phone.');
+              },
+            ),
+          ],
+        ]),
+
+        // ---------------------------------------------------------- learning
+        _Section('Learning', [
+          _Tile(
+            icon: Icons.translate_rounded,
+            color: AppColors.english,
+            title: 'English level',
+            value: p.enLevel,
+            onTap: () async {
+              final v = await choose('English level', {for (final l in levelChoices) l: l}, p.enLevel);
+              if (v != null) ctrl.updateProfile((x) => x.enLevel = v);
+            },
+          ),
+          _Tile(
+            icon: Icons.workspace_premium_rounded,
+            color: AppColors.chinese,
+            title: 'IELTS target band',
+            value: p.ieltsTarget.toStringAsFixed(1),
+            onTap: () async {
+              final v = await choose('IELTS target band', {for (var i = 8; i <= 18; i++) i / 2: (i / 2).toStringAsFixed(1)}, p.ieltsTarget);
+              if (v != null) ctrl.updateProfile((x) => x.ieltsTarget = v);
+            },
+          ),
+          _Tile(
+            icon: Icons.flag_rounded,
+            color: AppColors.amber,
+            title: 'Daily goal',
+            value: '${p.dailyGoal} min',
+            onTap: () => _dailyGoal(context, ref),
+          ),
+          _Tile(
+            icon: Icons.text_fields_rounded,
+            color: AppColors.listening,
+            title: 'Show Chinese as',
+            value: _displayLabels[p.zhDisplay]!.split(' +').first + (p.zhDisplay == 'hz' ? '' : ' +…'),
+            onTap: () async {
+              final v = await choose('Show Chinese as', _displayLabels, p.zhDisplay);
+              if (v != null) ctrl.updateProfile((x) => x.zhDisplay = v);
+            },
+          ),
+        ]),
+
+        // ------------------------------------------------- voice & appearance
+        _Section('Voice and appearance', [
+          _Tile(
+            icon: Icons.record_voice_over_rounded,
+            color: AppColors.speaking,
+            title: 'English accent',
+            value: _accentLabels[p.accent],
+            onTap: () async {
+              final v = await choose('English accent', _accentLabels, p.accent);
+              if (v != null) ctrl.updateProfile((x) => x.accent = v);
+            },
+          ),
+          _Tile(
+            icon: Icons.speed_rounded,
+            color: AppColors.writing,
+            title: 'Speech speed',
+            value: _rateLabels[p.speechRate] ?? 'Normal',
+            onTap: () async {
+              final v = await choose('Speech speed', _rateLabels, p.speechRate);
+              if (v != null) ctrl.updateProfile((x) => x.speechRate = v);
+            },
+          ),
+          _Tile(
+            icon: Icons.volume_up_rounded,
+            color: AppColors.blue,
+            title: 'Read teacher replies aloud',
+            trailing: Switch(value: p.autoSpeak, onChanged: (v) => ctrl.updateProfile((x) => x.autoSpeak = v)),
+          ),
+          _Tile(
+            icon: Icons.dark_mode_rounded,
+            color: AppColors.navyLight,
+            title: 'Theme',
+            value: _themeLabels[p.darkMode],
+            onTap: () async {
+              final v = await choose('Theme', _themeLabels, p.darkMode);
+              if (v != null) ctrl.updateProfile((x) => x.darkMode = v);
+            },
+          ),
+        ]),
+
+        // ----------------------------------------------------- privacy & data
+        _Section('Privacy and data', [
+          _Tile(icon: Icons.shield_rounded, color: AppColors.english, title: 'Privacy', onTap: () => _privacy(context)),
+          _Tile(icon: Icons.delete_sweep_rounded, color: AppColors.error, title: 'Delete my data on this phone', onTap: () => _deleteLocal(context, ref)),
+          if (user != null)
+            _Tile(icon: Icons.person_remove_rounded, color: AppColors.error, title: 'Delete my account', onTap: () => _deleteAccount(context, ref)),
+        ]),
+
+        // -------------------------------------------------------------- about
+        _Section('About', [
+          _Tile(icon: Icons.info_rounded, color: AppColors.blue, title: 'About FluentMe', subtitle: 'Developed by $developerName', onTap: () => context.push('/about')),
+          const _Tile(icon: Icons.verified_rounded, color: Color(0xFF8A94A6), title: 'Version', value: appVersionLabel),
+        ]),
+        const SizedBox(height: 28),
+      ]),
+    );
   }
 
-  Future<void> _deleteAll() async {
+  Widget _pill(String t, {Color color = Colors.white24, bool dark = false}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
+        child: Text(t, style: TextStyle(color: dark ? AppColors.navy : Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+      );
+
+  Widget _headerStat(String v, String label, IconData icon) => Expanded(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(16)),
+          child: Column(children: [
+            Icon(icon, color: AppColors.amber, size: 20),
+            Text(v, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+          ]),
+        ),
+      );
+
+  Future<void> _editName(BuildContext context, WidgetRef ref, String current) async {
+    final c = TextEditingController(text: current);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Your name'),
+        content: TextField(controller: c, maxLength: 40, autofocus: true, textCapitalization: TextCapitalization.words),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    c.dispose();
+    if (v != null) ref.read(appProvider.notifier).updateProfile((p) => p.name = v);
+  }
+
+  Future<void> _dailyGoal(BuildContext context, WidgetRef ref) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (c) => Consumer(builder: (c, ref, _) {
+          final p = ref.watch(appProvider).data.profile;
+          final ctrl = ref.read(appProvider.notifier);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Daily goal · ${p.dailyGoal} min', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                Text('FluentMe never raises your goal without asking.', style: TextStyle(color: mutedText(c))),
+                const SizedBox(height: 12),
+                Text('English: ${p.enMinutes} min'),
+                Slider(
+                  value: p.enMinutes.toDouble(),
+                  max: 90,
+                  divisions: 18,
+                  activeColor: AppColors.english,
+                  onChanged: (v) {
+                    if (v + p.zhMinutes >= 10) ctrl.updateProfile((x) => x.enMinutes = v.round());
+                  },
+                ),
+                Text('Chinese: ${p.zhMinutes} min'),
+                Slider(
+                  value: p.zhMinutes.toDouble(),
+                  max: 90,
+                  divisions: 18,
+                  activeColor: AppColors.chinese,
+                  onChanged: (v) {
+                    if (v + p.enMinutes >= 10) ctrl.updateProfile((x) => x.zhMinutes = v.round());
+                  },
+                ),
+              ]),
+            ),
+          );
+        }),
+      );
+
+  Future<void> _changePassword(BuildContext context) async {
+    final c = TextEditingController();
+    final v = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Change password'),
+        content: TextField(controller: c, obscureText: true, autofocus: true, decoration: const InputDecoration(labelText: 'New password (8+ characters)')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, c.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    c.dispose();
+    if (v == null || !context.mounted) return;
+    if (v.length < 8) return showMessage(context, 'Use at least 8 characters.');
+    try {
+      await Account.changePassword(v);
+      if (context.mounted) showMessage(context, 'Password changed.');
+    } catch (e) {
+      if (context.mounted) showMessage(context, friendlyAuthError(e));
+    }
+  }
+
+  void _privacy(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (c) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Privacy', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              for (final t in const [
+                'Your learning records are saved on this phone. English and Chinese records are kept separately.',
+                'When you are signed in, a progress summary (name, email, minutes, streak, levels and AI estimates) is shared with the FluentMe administrator so they can support you.',
+                'Text you send to the AI teachers or for AI feedback is processed by the FluentMe server and its AI provider. On the free AI tier, the provider may use it to improve its products, so avoid sharing private information.',
+                'Your voice is turned into text on your phone. Recordings for Record & Compare stay on your phone.',
+              ])
+                Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('•  '), Expanded(child: Text(t))])),
+            ]),
+          ),
+        ),
+      );
+
+  Future<void> _deleteLocal(BuildContext context, WidgetRef ref) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Delete all your data?'),
-        content: Text(
-          'This permanently removes your progress, conversations, corrections and settings from this phone. It cannot be undone.'
-          '${Backend.signedIn ? '\n\nTo delete your online account as well, use "Delete my account" below.' : ''}',
-        ),
+        title: const Text('Delete data on this phone?'),
+        content: const Text('This permanently removes your progress, conversations, flashcards and settings from this phone. It cannot be undone.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.error), onPressed: () => Navigator.pop(c, true), child: const Text('Delete everything')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: AppColors.error), onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
         ],
       ),
     );
     if (ok != true) return;
     await ref.read(appProvider.notifier).deleteEverything();
-    if (mounted) context.go('/splash');
+    if (context.mounted) context.go('/splash');
   }
 
-  Future<void> _deleteAccount() async {
+  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -60,185 +400,79 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (ok != true) return;
     try {
       await Supabase.instance.client.functions.invoke('delete-account', body: {'confirm': 'DELETE'});
-      await Supabase.instance.client.auth.signOut();
+      await Account.signOut();
       await ref.read(appProvider.notifier).deleteEverything();
-      if (mounted) context.go('/splash');
+      if (context.mounted) context.go('/splash');
     } catch (_) {
-      if (mounted) showMessage(context, 'Account deletion failed. Please try again.');
+      if (context.mounted) showMessage(context, 'Account deletion failed. Please try again.');
     }
   }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title, this.children);
+  final String title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 6, bottom: 8),
+            child: Text(title.toUpperCase(), style: TextStyle(fontSize: 12, letterSpacing: 0.8, fontWeight: FontWeight.w800, color: mutedText(context))),
+          ),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(children: [
+              for (var i = 0; i < children.length; i++) ...[
+                children[i],
+                if (i < children.length - 1) Divider(height: 1, indent: 64, color: isDark(context) ? const Color(0xFF24324F) : const Color(0xFFEDF1F7)),
+              ],
+            ]),
+          ),
+        ]),
+      );
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({required this.icon, required this.color, required this.title, this.subtitle, this.value, this.trailing, this.onTap});
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String? subtitle;
+  final String? value;
+  final Widget? trailing;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final p = ref.watch(appProvider).data.profile;
-    final ctrl = ref.read(appProvider.notifier);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
-        AppCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Personal information', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _name,
-              maxLength: 40,
-              decoration: const InputDecoration(labelText: 'Name'),
-              onSubmitted: (v) => ctrl.updateProfile((x) => x.name = v.trim()),
-              onTapOutside: (_) {
-                FocusScope.of(context).unfocus();
-                if (_name.text.trim() != p.name) ctrl.updateProfile((x) => x.name = _name.text.trim());
-              },
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)),
+              child: Icon(icon, color: color, size: 20),
             ),
-          ]),
-        ),
-        const SizedBox(height: 12),
-        AppCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Learning preferences', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
-            const Text('English level', style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 6),
-            SegmentedButton<String>(
-              segments: [for (final l in levelChoices) ButtonSegment(value: l, label: Text(l))],
-              selected: {levelChoices.contains(p.enLevel) ? p.enLevel : 'B1–B2'},
-              onSelectionChanged: (s) => ctrl.updateProfile((x) => x.enLevel = s.first),
-            ),
-            const SizedBox(height: 12),
-            Row(children: [
-              const Expanded(child: Text('IELTS target band', style: TextStyle(fontWeight: FontWeight.w600))),
-              DropdownButton<double>(
-                value: p.ieltsTarget,
-                items: [for (var i = 2; i <= 18; i++) DropdownMenuItem(value: i / 2, child: Text((i / 2).toStringAsFixed(1)))],
-                onChanged: (v) => ctrl.updateProfile((x) => x.ieltsTarget = v ?? x.ieltsTarget),
-              ),
-            ]),
-            ListTile(contentPadding: EdgeInsets.zero, title: const Text('Chinese level'), subtitle: const Text('Complete beginner · HSK 3.0 pathway')),
-          ]),
-        ),
-        const SizedBox(height: 12),
-        AppCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Daily learning goal', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-            Text('${p.dailyGoal} minutes a day. FluentMe never raises it without asking you.', style: TextStyle(color: mutedText(context))),
-            const SizedBox(height: 8),
-            Text('English: ${p.enMinutes} min'),
-            Slider(
-              value: p.enMinutes.toDouble(),
-              min: 0,
-              max: 90,
-              divisions: 18,
-              activeColor: AppColors.english,
-              onChanged: (v) {
-                if (v + p.zhMinutes >= 10) ctrl.updateProfile((x) => x.enMinutes = v.round());
-              },
-            ),
-            Text('Chinese: ${p.zhMinutes} min'),
-            Slider(
-              value: p.zhMinutes.toDouble(),
-              min: 0,
-              max: 90,
-              divisions: 18,
-              activeColor: AppColors.chinese,
-              onChanged: (v) {
-                if (v + p.enMinutes >= 10) ctrl.updateProfile((x) => x.zhMinutes = v.round());
-              },
-            ),
-          ]),
-        ),
-        const SizedBox(height: 12),
-        AppCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Voice and display', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            const Text('Show Chinese as', style: TextStyle(fontWeight: FontWeight.w600)),
-            RadioGroup<String>(
-              groupValue: p.zhDisplay,
-              onChanged: (v) => ctrl.updateProfile((x) => x.zhDisplay = v ?? 'full'),
-              child: const Column(children: [
-                RadioListTile(value: 'full', title: Text('Characters + pinyin + English'), contentPadding: EdgeInsets.zero),
-                RadioListTile(value: 'py', title: Text('Characters + pinyin'), contentPadding: EdgeInsets.zero),
-                RadioListTile(value: 'hz', title: Text('Characters only'), contentPadding: EdgeInsets.zero),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
+                if (subtitle != null)
+                  Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: mutedText(context))),
               ]),
             ),
-            Row(children: [
-              const Expanded(child: Text('Speech speed', style: TextStyle(fontWeight: FontWeight.w600))),
-              SegmentedButton<double>(
-                segments: const [
-                  ButtonSegment(value: 0.8, label: Text('Slower')),
-                  ButtonSegment(value: 1.0, label: Text('Normal')),
-                  ButtonSegment(value: 1.2, label: Text('Faster')),
-                ],
-                selected: {const [0.8, 1.0, 1.2].contains(p.speechRate) ? p.speechRate : 1.0},
-                onSelectionChanged: (s) => ctrl.updateProfile((x) => x.speechRate = s.first),
+            if (value != null)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: Text(value!, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: TextStyle(color: mutedText(context))),
               ),
-            ]),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Read teacher replies aloud'),
-              value: p.autoSpeak,
-              onChanged: (v) => ctrl.updateProfile((x) => x.autoSpeak = v),
-            ),
-            Row(children: [
-              const Expanded(child: Text('Theme', style: TextStyle(fontWeight: FontWeight.w600))),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'system', label: Text('Auto')),
-                  ButtonSegment(value: 'light', label: Text('Light')),
-                  ButtonSegment(value: 'dark', label: Text('Dark')),
-                ],
-                selected: {p.darkMode},
-                onSelectionChanged: (s) => ctrl.updateProfile((x) => x.darkMode = s.first),
-              ),
-            ]),
-            const SizedBox(height: 6),
-            Text('Voices come from your phone. For the best British and Mandarin voices, install the "English (United Kingdom)" and "Chinese (China)" voice data in your phone\'s text-to-speech settings.',
-                style: TextStyle(fontSize: 12.5, color: mutedText(context))),
+            ?trailing,
+            if (onTap != null && trailing == null) Icon(Icons.chevron_right_rounded, color: mutedText(context)),
           ]),
         ),
-        const SizedBox(height: 12),
-        AppCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Account and AI usage', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            if (!AppConfig.backendConfigured)
-              Text('This build is not connected to a FluentMe server. Your progress is saved on this phone, and AI teachers and AI feedback are turned off.',
-                  style: TextStyle(color: mutedText(context)))
-            else if (Backend.signedIn) ...[
-              Text('Signed in as ${Backend.user?.email ?? 'learner'}. AI use is subject to a daily limit set on the server.', style: TextStyle(color: mutedText(context))),
-              TextButton(
-                onPressed: () async {
-                  await Supabase.instance.client.auth.signOut();
-                  if (mounted) setState(() {});
-                },
-                child: const Text('Sign out'),
-              ),
-              TextButton(style: TextButton.styleFrom(foregroundColor: AppColors.error), onPressed: _deleteAccount, child: const Text('Delete my account')),
-            ] else
-              FilledButton(onPressed: () => context.push('/sign-in'), child: const Text('Sign in to use AI features')),
-          ]),
-        ),
-        const SizedBox(height: 12),
-        AppCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Privacy', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Text('Your learning records stay on this phone, with English and Chinese kept separately. When AI features are used, the text you submit is sent to the FluentMe server for feedback. Notifications and reminders are not used in this version.',
-                style: TextStyle(color: mutedText(context))),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: AppColors.error),
-              onPressed: _deleteAll,
-              child: const Text('Delete all my data on this phone'),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'FluentMe uses original practice material. AI scores are estimates and are not official IELTS or HSK results. '
-          'FluentMe is not affiliated with IELTS, the British Council, IDP, Cambridge University Press & Assessment, or the Center for Language Education and Cooperation.',
-          style: TextStyle(fontSize: 12, color: mutedText(context)),
-        ),
-      ]),
-    );
-  }
+      );
 }

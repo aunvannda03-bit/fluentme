@@ -125,7 +125,7 @@ class _MockTestScreenState extends ConsumerState<MockTestScreen> {
               if (_sectionDone) _continueBar(),
             ]),
           4 => Column(children: [
-              Expanded(child: SpeakingView(onFinished: (b, s, w) => _ai(b, s, w, false))),
+              Expanded(child: SpeakingView(fullTestOnly: true, onFinished: (b, s, w) => _ai(b, s, w, false))),
               if (_sectionDone) _continueBar(),
             ]),
           _ => _results(),

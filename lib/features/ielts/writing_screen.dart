@@ -10,6 +10,7 @@ import '../../core/utils/dates.dart';
 import '../../core/utils/ielts.dart';
 import '../../data/app_controller.dart';
 import '../../data/content/english_content.dart';
+import '../../data/fresh.dart';
 import '../../data/models.dart';
 import '../../shared/widgets/common.dart';
 
@@ -21,6 +22,16 @@ const journalPrompts = [
   'Describe a place in your city that visitors should see.',
   'Write an email to a colleague suggesting a new meeting time.',
   'Summarise something interesting you read or watched this week.',
+  'Describe your ideal job and explain why it suits you.',
+  'Write about a person who inspires you.',
+  'Describe a meal you enjoyed recently.',
+  'Write a short review of a film or series you watched.',
+  'Describe how you usually spend a working day.',
+  'Write an email to a hotel asking about facilities for a conference.',
+  'Describe a problem in your community and suggest a solution.',
+  'Write about the best piece of advice you have ever received.',
+  'Describe a tradition in your family.',
+  'Write about a goal you achieved and how you did it.',
 ];
 
 class WritingScreen extends StatelessWidget {
@@ -78,12 +89,21 @@ class _WritingViewState extends ConsumerState<WritingView> {
   }
 
   void _loadMode() {
-    final rnd = math.Random();
-    _task = switch (_mode) {
-      WritingMode.task1 => task1Sample,
-      WritingMode.task2 => task2Prompts[rnd.nextInt(task2Prompts.length)],
-      WritingMode.journal => WritingTask('Daily journal', journalPrompts[rnd.nextInt(journalPrompts.length)]),
-    };
+    final seen = _ctrl.data.seen;
+    switch (_mode) {
+      case WritingMode.task1:
+        _task = task1Sample;
+      case WritingMode.task2:
+        final (pick, exhausted) = pickFresh(task2Prompts, seen['writing.t2'] ?? const [], (t) => textId(t.prompt));
+        _task = pick.first;
+        _ctrl.markSeen('writing.t2', [textId(_task.prompt)]);
+        // All bank prompts used: ask the AI for a brand-new one.
+        if (exhausted && ref.read(aiServiceProvider).available) WidgetsBinding.instance.addPostFrameCallback((_) => _newTask2());
+      case WritingMode.journal:
+        final (pick, _) = pickFresh(journalPrompts, seen['writing.journal'] ?? const [], textId);
+        _task = WritingTask('Daily journal', pick.first);
+        _ctrl.markSeen('writing.journal', [textId(pick.first)]);
+    }
     _text.text = widget.mockMode ? '' : (_ctrl.data.drafts[_draftKey] ?? '');
     _left = _minutes * 60;
     _result = null;
@@ -123,6 +143,23 @@ class _WritingViewState extends ConsumerState<WritingView> {
     if (widget.mockMode) return;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 800), () => _ctrl.setDraft(_draftKey, _text.text));
+  }
+
+  Future<void> _newTask2() async {
+    setState(() => _busy = true);
+    try {
+      final r = await ref.read(aiServiceProvider).run(
+        AiTask.generateTask2,
+        {'avoid': (_ctrl.data.seen['writing.t2.topics'] ?? const <String>[]).reversed.take(20).toList()},
+        validate: (j) => j['prompt'] is String,
+      );
+      _ctrl.markSeen('writing.t2.topics', ['${r['topic'] ?? r['prompt']}']);
+      if (mounted) setState(() => _task = WritingTask('${r['type'] ?? 'Essay'}', r['prompt'] as String));
+    } on AiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _newTask1() async {
@@ -254,7 +291,9 @@ class _WritingViewState extends ConsumerState<WritingView> {
             if (_mode == WritingMode.task1 && ai.available && !widget.mockMode)
               TextButton(onPressed: _busy ? null : _newTask1, child: const Text('New chart')),
             if (_mode != WritingMode.task1 && !widget.mockMode)
-              TextButton(onPressed: () => setState(_loadMode), child: const Text('New prompt')),
+              TextButton(onPressed: _busy ? null : () => setState(_loadMode), child: const Text('New prompt')),
+            if (_mode == WritingMode.task2 && ai.available && !widget.mockMode)
+              IconButton(tooltip: 'New AI prompt', onPressed: _busy ? null : _newTask2, icon: const Icon(Icons.auto_awesome_rounded, size: 20)),
           ]),
           Text(_task.prompt, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, height: 1.4)),
           if (_task.chart != null) ...[const SizedBox(height: 12), BarChart(_task.chart!)],

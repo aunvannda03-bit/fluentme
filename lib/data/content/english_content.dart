@@ -53,6 +53,22 @@ const speakingPart1 = [
   'How often do you use your mobile phone, and what for?',
   'Do you enjoy cooking? Why or why not?',
   'What did you enjoy doing as a child?',
+  'Do you prefer mornings or evenings? Why?',
+  'What kind of music do you listen to?',
+  'How do you usually travel to work or school?',
+  'Do you like spending time outdoors?',
+  'What is your favourite season of the year?',
+  'Do you prefer shopping online or in shops?',
+  'How often do you meet your friends?',
+  'Is there a sport you enjoy watching or playing?',
+  'What do you usually have for breakfast?',
+  'Do you like taking photographs?',
+  'How do you relax after a busy day?',
+  'Have you ever learned to play a musical instrument?',
+  'Do you prefer living in a house or a flat?',
+  'What kind of films do you enjoy?',
+  'Do you often go to museums or galleries?',
+  'How important is your mobile phone to you?',
 ];
 
 class CueCard {
@@ -70,6 +86,22 @@ const speakingPart2 = [
       ['who the person is', 'what the goal was', 'how they helped you', 'and explain how you felt about their help']),
   CueCard('Describe a piece of technology you find useful.',
       ['what it is', 'when you started using it', 'what you use it for', 'and explain why it is useful to you']),
+  CueCard('Describe a book you enjoyed reading.',
+      ['what the book was', 'when you read it', 'what it was about', 'and explain why you enjoyed it']),
+  CueCard('Describe a time you helped someone.',
+      ['who you helped', 'what the situation was', 'how you helped them', 'and explain how you felt afterwards']),
+  CueCard('Describe a festival or celebration in your country.',
+      ['what it is', 'when it takes place', 'what people do', 'and explain why it is important to people']),
+  CueCard('Describe a journey you remember well.',
+      ['where you went', 'how you travelled', 'who you were with', 'and explain why you remember it']),
+  CueCard('Describe a goal you would like to achieve in the next five years.',
+      ['what the goal is', 'why you chose it', 'what you need to do to achieve it', 'and explain how you would feel if you achieved it']),
+  CueCard('Describe a time you had to make a difficult decision.',
+      ['what the decision was', 'when you had to make it', 'what you decided', 'and explain why it was difficult']),
+  CueCard('Describe a building you find interesting.',
+      ['where it is', 'what it looks like', 'what it is used for', 'and explain why you find it interesting']),
+  CueCard('Describe a teacher who influenced you.',
+      ['who the teacher was', 'what subject they taught', 'what they were like', 'and explain how they influenced you']),
 ];
 
 const speakingPart3 = [
@@ -79,6 +111,18 @@ const speakingPart3 = [
   'Do you think technology has made people more or less sociable?',
   'What qualities make someone a good teacher?',
   'How might working life change over the next twenty years?',
+  'Why do some people prefer to read e-books rather than printed books?',
+  'Should children be required to help with housework?',
+  'How do traditional festivals change over time?',
+  'Is it better to travel alone or with others?',
+  'What are the advantages of setting long-term goals?',
+  'Why do some people find it hard to make decisions?',
+  'How does architecture affect the way people feel?',
+  'Should teachers be paid more? Why or why not?',
+  'Has online learning made education fairer?',
+  'Why do some cities attract more tourists than others?',
+  'How can people be encouraged to help their community?',
+  'What makes a public building successful?',
 ];
 
 class WritingTask {
@@ -130,6 +174,16 @@ const task2Prompts = [
   WritingTask('Advantages and disadvantages', 'More and more people are choosing to work from home. Do the advantages of this trend outweigh the disadvantages?'),
   WritingTask('Problem and solution', 'In many cities, traffic congestion is getting worse. What are the causes of this problem, and what measures could be taken to solve it?'),
   WritingTask('Two-part question', 'Many people now get their news from social media rather than newspapers or television. Why is this happening? Is this a positive or negative development?'),
+  WritingTask('Opinion', 'Some people think that all young people should be required to do unpaid community work in their free time. To what extent do you agree or disagree?'),
+  WritingTask('Discussion', 'Some people believe that governments should spend money on space exploration, while others think the money should be used to solve problems on Earth. Discuss both views and give your own opinion.'),
+  WritingTask('Advantages and disadvantages', 'In many countries, people are living longer than ever before. What are the advantages and disadvantages of this trend?'),
+  WritingTask('Problem and solution', 'Many young people today spend too much time on electronic devices. What problems does this cause, and what can be done to address them?'),
+  WritingTask('Two-part question', 'More people are choosing to live alone than in the past. Why is this happening? What effects does this have on society?'),
+  WritingTask('Opinion', 'Museums and art galleries should be free for everyone. To what extent do you agree or disagree?'),
+  WritingTask('Discussion', 'Some people think that the best way to reduce crime is to give longer prison sentences. Others believe there are better ways. Discuss both views and give your opinion.'),
+  WritingTask('Advantages and disadvantages', 'Many companies now allow employees to choose their own working hours. Do the advantages of this outweigh the disadvantages?'),
+  WritingTask('Problem and solution', 'In many cities, housing has become too expensive for young people. What are the causes, and what solutions can you suggest?'),
+  WritingTask('Two-part question', 'International tourism has grown rapidly in recent decades. What are the reasons for this? Is it a positive or negative development for local communities?'),
 ];
 
 const englishReadingSets = [
@@ -273,5 +327,10 @@ const englishScenarios = [
 const englishTopics = [
   'urban farming', 'sleep and memory', 'the history of tea', 'ocean plastics', 'bilingual children',
   'remote work', 'electric cars', 'bees and agriculture', 'museum design', 'the four-day working week',
-  'space tourism', 'desert architecture',
+  'space tourism', 'desert architecture', 'coral reefs', 'the psychology of habits', 'urban noise',
+  'renewable energy storage', 'the history of maps', 'language extinction', 'food waste', 'citizen science',
+  'microplastics in rivers', 'smart cities', 'the economics of sport', 'ancient trade routes', 'volcanoes and farming',
+  'artificial light at night', 'migration of birds', 'the future of libraries', 'children and screen time',
+  'traditional crafts', 'rice cultivation in Asia', 'the science of laughter', 'water desalination', 'urban cycling',
+  'memory and music', 'the invention of paper', 'wind power at sea', 'ocean exploration',
 ];

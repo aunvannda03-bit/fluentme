@@ -3,8 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_controller.dart';
+import '../../data/content/fluency_content.dart';
 import '../../data/models.dart';
 import '../../features/academies/academies_screen.dart';
+import '../../features/admin/admin_screen.dart';
 import '../../features/academies/chinese_academy_screen.dart';
 import '../../features/academies/english_academy_screen.dart';
 import '../../features/auth/sign_in_screen.dart';
@@ -14,6 +16,8 @@ import '../../features/chinese/pinyin_trainer_screen.dart';
 import '../../features/coach/chat_screen.dart';
 import '../../features/coach/coach_screen.dart';
 import '../../features/coach/roleplay_screen.dart';
+import '../../features/fluency/fluency_session_screen.dart';
+import '../../features/fluency/fluency_setup_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/hsk/hsk_screen.dart';
 import '../../features/ielts/ielts_dashboard_screen.dart';
@@ -25,6 +29,7 @@ import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/onboarding/splash_screen.dart';
 import '../../features/practice/flashcards_screen.dart';
 import '../../features/practice/practice_screen.dart';
+import '../../features/profile/about_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/progress/progress_screen.dart';
 import '../../features/shell/main_shell.dart';
@@ -65,6 +70,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/chinese/basics', builder: (_, _) => const PinyinBasicsScreen()),
       GoRoute(path: '/chinese/characters', builder: (_, _) => const CharactersScreen()),
       GoRoute(path: '/hsk', builder: (_, _) => const HskScreen()),
+      GoRoute(path: '/fluency', builder: (_, _) => const FluencySetupScreen()),
+      GoRoute(
+        path: '/fluency/session',
+        builder: (_, s) => FluencySessionScreen(config: s.extra is FluencyConfig ? s.extra! as FluencyConfig : const FluencyConfig(topicId: 'general')),
+      ),
+      GoRoute(path: '/admin', builder: (_, _) => const AdminScreen()),
+      GoRoute(path: '/about', builder: (_, _) => const AboutScreen()),
       GoRoute(path: '/roleplay/:lang', builder: (_, s) => RoleplayScreen(lang: langOf(s))),
       GoRoute(
         path: '/chat/:lang',
