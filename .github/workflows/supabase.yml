@@ -50,7 +50,7 @@ jobs:
 
       - name: Apply database migrations
         if: steps.check.outputs.ready == 'true'
-        run: supabase db push --password "$SUPABASE_DB_PASSWORD" --include-all
+        run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --include-all --yes
 
       - name: Set AI secrets (Gemini free tier via OpenAI-compatible API)
         if: steps.check.outputs.ready == 'true' && env.GEMINI_API_KEY != ''
