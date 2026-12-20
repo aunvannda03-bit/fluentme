@@ -198,10 +198,10 @@ class HomeScreen extends ConsumerWidget {
               ),
               AppCard(
                 padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-                child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-                  _Ring(enPct, 'English today', const Color(0xFF2F7BFF)),
-                  _Ring(zhPct, 'Chinese today', AppColors.amber),
-                  _Ring(weekPct, 'This week', const Color(0xFFC03AD8)),
+                child: Row(children: [
+                  Expanded(child: _Ring(enPct, 'English today', const Color(0xFF2F7BFF))),
+                  Expanded(child: _Ring(zhPct, 'Chinese today', AppColors.amber)),
+                  Expanded(child: _Ring(weekPct, 'This week', const Color(0xFFC03AD8))),
                 ]),
               ),
               const SizedBox(height: 14),
@@ -336,7 +336,7 @@ class _Ring extends StatelessWidget {
           child: Text('${(value.clamp(0, 1) * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         ),
         const SizedBox(height: 6),
-        Text(label, style: TextStyle(fontSize: 12, color: mutedText(context), fontWeight: FontWeight.w600)),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: mutedText(context), fontWeight: FontWeight.w600)),
       ]);
 }
 
