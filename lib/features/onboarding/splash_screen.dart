@@ -17,10 +17,8 @@ class SplashScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 28),
               child: Column(children: [
                 const Spacer(flex: 2),
-                const LogoMark(size: 120, withBackground: false),
-                const SizedBox(height: 8),
-                const Wordmark(size: 46, light: true),
-                const SizedBox(height: 14),
+                const AppIcon(size: 170),
+                const SizedBox(height: 22),
                 const Text(
                   'Learn languages.\nBuild fluency. Achieve your goals.',
                   textAlign: TextAlign.center,

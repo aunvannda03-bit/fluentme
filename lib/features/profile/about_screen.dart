@@ -17,9 +17,7 @@ class AboutScreen extends StatelessWidget {
         body: ListView(padding: EdgeInsets.zero, children: [
           Column(children: [
             const SizedBox(height: 8),
-            const LogoMark(size: 84),
-            const SizedBox(height: 10),
-            const Wordmark(size: 34),
+            const AppIcon(size: 120),
             const SizedBox(height: 6),
             Text('Learn languages. Build fluency. Achieve your goals.', style: TextStyle(color: mutedText(context))),
             const SizedBox(height: 10),

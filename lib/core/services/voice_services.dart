@@ -56,11 +56,18 @@ class TtsService {
   /// Sets the first available voice for [lang]. Many phones (for example
   /// Samsung) use a default engine without Mandarin, so this switches to
   /// Google's speech engine when it is installed and has the language.
-  Future<bool> _setLanguage(Lang lang, String accent) async {
+  Future<bool> _setLanguage(Lang lang, String accent) => _setCodes(_codes(lang, accent));
+
+  String? _code;
+
+  Future<bool> _setCodes(List<String> codes) async {
     Future<bool> tryCodes() async {
-      for (final c in _codes(lang, accent)) {
+      for (final c in codes) {
         try {
-          if (_ok(await _tts.isLanguageAvailable(c)) && _ok(await _tts.setLanguage(c))) return true;
+          if (_ok(await _tts.isLanguageAvailable(c)) && _ok(await _tts.setLanguage(c))) {
+            _code = c;
+            return true;
+          }
         } catch (_) {}
       }
       return false;
@@ -96,6 +103,46 @@ class TtsService {
       final base = lang == Lang.zh ? 0.42 : 0.48;
       await _tts.setSpeechRate((base * rate).clamp(0.2, 0.9));
       await _tts.speak(text);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Name fragments of Google voices, used to choose a male or female voice.
+  static const _maleHints = ['gbb', 'gbd', 'iol', 'iom', 'tpd', 'rjs', 'male'];
+  static const _femaleHints = ['gba', 'gbc', 'gbg', 'iob', 'iog', 'tpc', 'tpf', 'sfg', 'female'];
+
+  /// Speaks as a male or female character (AI friend). [locale] is en-GB,
+  /// en-US or km-KH. Returns false when no voice for the language exists.
+  Future<bool> speakAs(String text, {required String locale, required bool male, double rate = 1.0}) async {
+    if (text.trim().isEmpty) return true;
+    try {
+      await _init();
+      await _tts.stop();
+      final codes = locale.startsWith('km') ? const ['km-KH', 'km'] : (locale == 'en-US' ? const ['en-US', 'en-GB'] : const ['en-GB', 'en-US']);
+      if (!await _setCodes(codes)) return false;
+      var found = false;
+      try {
+        final voices = await _tts.getVoices;
+        if (voices is List) {
+          final code = (_code ?? codes.first).toLowerCase();
+          final same = [
+            for (final v in voices)
+              if (v is Map && '${v['locale']}'.toLowerCase().replaceAll('_', '-') == code) v,
+          ];
+          final hints = male ? _maleHints : _femaleHints;
+          final pick = same.where((v) => hints.any((h) => '${v['name']}'.toLowerCase().contains(h))).firstOrNull;
+          if (pick != null) {
+            await _tts.setVoice({'name': '${pick['name']}', 'locale': '${pick['locale']}'});
+            found = true;
+          }
+        }
+      } catch (_) {}
+      await _tts.setPitch(male ? (found ? 0.95 : 0.8) : (found ? 1.05 : 1.2));
+      await _tts.setSpeechRate((0.48 * rate).clamp(0.2, 0.9));
+      await _tts.speak(text);
+      await _tts.setPitch(1.0);
       return true;
     } catch (_) {
       return false;
@@ -172,14 +219,14 @@ class SpeechService {
   /// Starts a continuous session. [onText] receives the full transcript of the
   /// session (initial text + everything recognised) each time it changes.
   Future<bool> start(Lang lang, void Function(String text) onText,
-      {String initialText = '', String accent = 'en-GB', void Function(bool listening)? onListening}) async {
+      {String initialText = '', String accent = 'en-GB', void Function(bool listening)? onListening, String? localeId}) async {
     if (!await init()) return false;
     await _stt.cancel();
     _session++;
     _active = true;
     _committed = initialText.trim();
     _partial = '';
-    _locale = localeFor(lang, accent);
+    _locale = localeId ?? localeFor(lang, accent);
     _onText = onText;
     _onListening = onListening;
     return _listen(_session);

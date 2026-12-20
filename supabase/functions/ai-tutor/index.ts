@@ -12,7 +12,7 @@ import { ConfigError, corsHeaders, errorResponse, json } from "../_shared/http.t
 import { buildTask } from "./prompts.ts";
 
 const DAILY_LIMIT = Number(Deno.env.get("AI_DAILY_LIMIT") ?? "80");
-const MAX_BODY_BYTES = 40_000;
+const MAX_BODY_BYTES = 64_000;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });

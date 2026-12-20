@@ -21,6 +21,7 @@ import '../../features/diplomacy/diplomacy_hub.dart';
 import '../../features/diplomacy/lab_and_writing.dart';
 import '../../features/diplomacy/vocab_screens.dart';
 import '../../features/fluency/fluency_session_screen.dart';
+import '../../features/friend/friend_screen.dart';
 import '../../features/fluency/fluency_setup_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/hsk/hsk_screen.dart';
@@ -79,6 +80,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/voice',
         builder: (_, s) => VoiceCoachScreen(config: s.extra is FluencyConfig ? s.extra! as FluencyConfig : const FluencyConfig(topicId: 'general')),
       ),
+      GoRoute(path: '/friend', builder: (_, _) => const FriendScreen()),
       GoRoute(path: '/diplomacy', builder: (_, _) => const DiplomacyHubScreen()),
       GoRoute(path: '/diplomacy/vocab', builder: (_, s) => DipVocabScreen(cat: s.uri.queryParameters['cat'])),
       GoRoute(

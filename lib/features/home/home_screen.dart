@@ -12,7 +12,9 @@ import '../../data/stats.dart';
 import '../../shared/widgets/art.dart';
 import '../../shared/widgets/common.dart';
 import '../../core/services/account.dart';
+import '../../shared/widgets/friend_art.dart';
 import '../../shared/widgets/premium.dart';
+import '../friend/friend_screen.dart';
 
 IconData skillIcon(String skill) => switch (skill) {
       'speaking' => Icons.mic_rounded,
@@ -73,7 +75,7 @@ class HomeScreen extends ConsumerWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
                   Builder(builder: (c) => IconButton(tooltip: 'Menu', onPressed: () => Scaffold.of(c).openDrawer(), icon: const Icon(Icons.menu_rounded, color: Colors.white))),
-                  const Expanded(child: Center(child: Row(mainAxisSize: MainAxisSize.min, children: [LogoMark(size: 30, withBackground: false), SizedBox(width: 6), Wordmark(size: 24, light: true)]))),
+                  const Expanded(child: Center(child: Row(mainAxisSize: MainAxisSize.min, children: [AppIcon(size: 30, shadow: false), SizedBox(width: 8), Wordmark(size: 24, light: true)]))),
                   IconButton(
                     tooltip: "Today's plan",
                     onPressed: () => _showPlan(context, plan, done),
@@ -157,6 +159,8 @@ class HomeScreen extends ConsumerWidget {
                 const SizedBox(width: 12),
                 Expanded(child: _AcademyTile(english: false, sub: 'HSK 3.0 · Level ${d.hsk.target}', onTap: () => context.push('/chinese'))),
               ]),
+              const SizedBox(height: 12),
+              _TalkWithAiCard(friend: personaOf(d)?.name),
               const SizedBox(height: 14),
               if (next != null)
                 AppCard(
@@ -321,6 +325,50 @@ class _AcademyTile extends StatelessWidget {
   }
 }
 
+class _TalkWithAiCard extends StatelessWidget {
+  const _TalkWithAiCard({this.friend});
+  final String? friend;
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF6A3DF0), Color(0xFF1450E0)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [BoxShadow(color: const Color(0xFF4B3DF0).withValues(alpha: 0.3), blurRadius: 14, offset: const Offset(0, 6))],
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => context.push('/friend'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
+              child: Row(children: [
+                const RobotArt(size: 84),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Talk with AI', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 2),
+                    Text(
+                      friend == null ? 'Your AI friend: Vannda or Rose. Just talk, hands-free.' : 'Continue talking with $friend. Hands-free voice chat.',
+                      style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.3),
+                    ),
+                  ]),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+                  child: const Icon(Icons.call_rounded, color: Color(0xFF1F9D57)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
 class _Ring extends StatelessWidget {
   const _Ring(this.value, this.label, this.color);
   final double value;
@@ -391,7 +439,7 @@ class _HomeDrawer extends StatelessWidget {
 
     return NavigationDrawer(
       children: [
-        const Padding(padding: EdgeInsets.fromLTRB(24, 24, 24, 16), child: Row(children: [LogoMark(size: 40), SizedBox(width: 10), Wordmark(size: 22)])),
+        const Padding(padding: EdgeInsets.fromLTRB(24, 24, 24, 16), child: Row(children: [AppIcon(size: 40, shadow: false), SizedBox(width: 10), Wordmark(size: 22)])),
         ListTile(leading: const Icon(Icons.workspace_premium_rounded), title: const Text('IELTS Academic Centre'), onTap: () => open('/ielts')),
         ListTile(leading: const Icon(Icons.assignment_rounded), title: const Text('IELTS mock test'), onTap: () => open('/ielts/mock')),
         ListTile(leading: const Icon(Icons.translate_rounded), title: const Text('HSK 3.0 Centre'), onTap: () => open('/hsk')),

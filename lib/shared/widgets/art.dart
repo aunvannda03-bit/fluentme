@@ -18,6 +18,23 @@ Path starPath(Offset c, double r, {double inner = 0.38, double rotation = -math.
   return p..close();
 }
 
+/// The FluentMe app icon (globe, flags, microphone and book).
+class AppIcon extends StatelessWidget {
+  const AppIcon({super.key, this.size = 96, this.shadow = true});
+  final double size;
+  final bool shadow;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(size * 0.21),
+          boxShadow: shadow ? [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: size * 0.18, offset: Offset(0, size * 0.06))] : null,
+        ),
+        child: Image.asset('assets/brand/app_icon.png', width: size, height: size, filterQuality: FilterQuality.medium),
+      );
+}
+
 /// FluentMe mark: an open book with fanned pages and a star.
 class LogoMark extends StatelessWidget {
   const LogoMark({super.key, this.size = 56, this.withBackground = true});

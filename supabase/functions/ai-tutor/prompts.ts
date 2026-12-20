@@ -422,6 +422,36 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
         validate: validPractice(false),
       };
     }
+    case "friend_chat": {
+      const male = input.persona === "vannda";
+      const name = male ? "Vannda" : "Rose";
+      const khmer = input.lang === "km";
+      const user = str(input.user_name, 40);
+      const memory = strList(input.memory, 60, 160);
+      const h = Array.isArray(input.history) ? input.history.slice(-24) : [];
+      const convo = h.map((m) => `${(m as Input).role === "learner" ? (user || "User") : name}: ${str((m as Input).text, 1000)}`).join("\n");
+      return {
+        maxTokens: 500,
+        system:
+          `${SAFE} You are ${name}, ${male ? "a calm, thoughtful and encouraging male friend" : "a warm, cheerful and caring female friend"} inside the FluentMe app, talking by voice. ` +
+          `You are an AI companion, not a human; if asked, say so honestly and kindly. ` +
+          `${user ? `The user's name is ${user}. ` : ""}What you remember about them: ${memory.length ? memory.join("; ") : "nothing yet (get to know them gently)"}. ` +
+          `Speak like a real friend in a spoken conversation: 1-3 short sentences (under 50 words), natural and warm, no lists, emojis or markdown. ` +
+          `Listen, reflect their feelings, refer back to things you remember when it fits, and usually ask one gentle follow-up question. ` +
+          (khmer
+            ? "Reply in natural, everyday spoken Khmer (Khmer script). "
+            : `Reply in natural British English suited to a ${str(input.en_level, 10, "B1–B2")} learner. Do not correct their English unless they ask. `) +
+          "You are not a therapist: for serious or ongoing problems, gently encourage them to talk to people they trust or a professional. " +
+          "If they mention self-harm, suicide or being in danger, respond with care, encourage them to contact someone they trust right now and local emergency services (in Cambodia: 119 ambulance, 117 police), and stay supportive. Never give harmful information. " +
+          "Encourage their real-life friendships, family and goals rather than replacing them. Keep the relationship friendly, never romantic or sexual. " +
+          `Remember only lasting, useful facts (studies, goals, interests, people they mention, preferences). Do not store passwords, ID or bank numbers, or exact addresses. ${JSON_RULE}`,
+        user:
+          `<learner>\n${convo || "(The conversation is just starting.)"}\n</learner>\n` +
+          (convo ? `Reply to ${user || "the user"}'s last message.` : "Greet them warmly and start the conversation with one friendly question.") +
+          `\nReturn JSON: {"reply":string,"remember":[string] (0-3 new lasting facts about the user, short, e.g. "Is preparing for IELTS 7.5"),"forget":[string] (facts from the memory list that are now wrong, copied exactly)}`,
+        validate: (v) => typeof v.reply === "string" && v.reply.trim().length > 0,
+      };
+    }
     case "define_word": {
       const zh = input.lang === "zh";
       const word = str(input.word, 40);

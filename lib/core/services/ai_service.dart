@@ -24,7 +24,8 @@ enum AiTask {
   sessionFeedback('session_feedback'),
   researchArticle('research_article'),
   assessBrief('assess_brief'),
-  termPractice('term_practice');
+  termPractice('term_practice'),
+  friendChat('friend_chat');
 
   const AiTask(this.id);
   final String id;

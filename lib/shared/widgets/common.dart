@@ -22,8 +22,10 @@ void showMessage(BuildContext context, String text) {
 }
 
 /// Explains how to install a missing text-to-speech voice.
-void showVoiceHelp(BuildContext context, Lang lang) {
-  final name = lang == Lang.zh ? 'Chinese (Mandarin)' : 'English (United Kingdom)';
+void showVoiceHelp(BuildContext context, Lang lang) =>
+    showVoiceHelpFor(context, lang == Lang.zh ? 'Chinese (Mandarin)' : 'English (United Kingdom)');
+
+void showVoiceHelpFor(BuildContext context, String name) {
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,

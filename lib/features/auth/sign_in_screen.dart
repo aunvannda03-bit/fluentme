@@ -177,10 +177,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
               ),
             ),
-            const LogoMark(size: 64, withBackground: false),
-            const SizedBox(height: 4),
-            const Wordmark(size: 30, light: true),
-            const SizedBox(height: 16),
+            const AppIcon(size: 96),
+            const SizedBox(height: 18),
             Expanded(
               child: Container(
                 width: double.infinity,

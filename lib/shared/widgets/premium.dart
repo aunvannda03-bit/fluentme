@@ -108,13 +108,15 @@ class PremiumPage extends StatelessWidget {
     final canBack = back ?? Navigator.of(context).canPop();
     return Scaffold(
       backgroundColor: dark ? const Color(0xFF0A1222) : Premium.sheet,
-      body: CustomScrollView(slivers: [
-        SliverToBoxAdapter(
-          child: PremiumBackdrop(
+      // Header and sheet live in one Column so the sheet paints ON TOP of
+      // the header where they overlap (slivers paint in reverse order).
+      body: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          PremiumBackdrop(
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 8, 44),
+                padding: const EdgeInsets.fromLTRB(4, 4, 8, 50),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   SizedBox(
                     height: 52,
@@ -144,21 +146,19 @@ class PremiumPage extends StatelessWidget {
               ),
             ),
           ),
-        ),
-        SliverToBoxAdapter(
-          child: Transform.translate(
-            offset: const Offset(0, -28),
+          Transform.translate(
+            offset: const Offset(0, -26),
             child: Container(
               decoration: BoxDecoration(
                 color: dark ? const Color(0xFF0A1222) : Premium.sheet,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
               ),
               padding: padding,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
             ),
           ),
-        ),
-      ]),
+        ]),
+      ),
       bottomNavigationBar: bottom == null
           ? null
           : SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: bottom)),

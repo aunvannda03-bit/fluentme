@@ -31,3 +31,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/hanzi/hanzi.json
+    - assets/brand/app_icon.png

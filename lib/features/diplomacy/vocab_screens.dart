@@ -39,10 +39,22 @@ class _DipVocabScreenState extends ConsumerState<DipVocabScreen> {
     final seen = {...?d.seen['dip.terms']};
     final saved = {for (final w in d.en.custom) w.word};
     final q = _q.trim().toLowerCase();
-    final list = [
-      for (final t in termsFor(_cat))
-        if (q.isEmpty || t.term.toLowerCase().contains(q) || t.def.toLowerCase().contains(q) || t.km.contains(_q.trim())) t,
-    ];
+    // A search looks across every field (Diplomacy, UN, Geopolitics, Trade,
+    // Policy) and merges the results into one list, best matches first.
+    int score(DipTerm t) {
+      if (q.isEmpty) return 1;
+      if (t.term.toLowerCase() == q) return 100;
+      if (t.term.toLowerCase().startsWith(q)) return 80;
+      if (t.term.toLowerCase().contains(q)) return 60;
+      if (t.km.contains(_q.trim())) return 50;
+      if ([...t.syn, ...t.coll, ...t.related].any((x) => x.toLowerCase().contains(q))) return 40;
+      if (t.def.toLowerCase().contains(q) || t.context.toLowerCase().contains(q)) return 30;
+      if (t.examples.any((e) => e.toLowerCase().contains(q))) return 10;
+      return 0;
+    }
+
+    final pool = q.isEmpty ? termsFor(_cat) : dipTerms;
+    final list = [for (final t in pool) if (score(t) > 0) t]..sort((a, b) => score(b).compareTo(score(a)));
     final cat = _cat == null ? null : DipCat.values.byName(_cat!);
     final tutor = switch (_cat) { 'un' => 'un', 'trade' => 'trade', 'geopolitics' => 'geopolitics', 'policy' => 'policy', _ => 'diplomatic' };
     return PremiumPage(
@@ -55,7 +67,7 @@ class _DipVocabScreenState extends ConsumerState<DipVocabScreen> {
       header: TextField(
         onChanged: (v) => setState(() => _q = v),
         decoration: InputDecoration(
-          hintText: 'Search terms, meanings or Khmer',
+          hintText: 'Search all terms, meanings or Khmer',
           prefixIcon: const Icon(Icons.search_rounded),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
@@ -94,13 +106,19 @@ class _DipVocabScreenState extends ConsumerState<DipVocabScreen> {
           ]),
         ),
         const SizedBox(height: 10),
+        if (q.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8, left: 4),
+            child: Text('${list.length} result${list.length == 1 ? '' : 's'} from all fields for "${_q.trim()}"',
+                style: TextStyle(fontWeight: FontWeight.w700, color: mutedText(context))),
+          ),
         if (list.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text('No terms match "$_q".', textAlign: TextAlign.center)),
         for (final t in list)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: AppCard(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              onTap: () => context.push('/diplomacy/term?t=${Uri.encodeComponent(t.term)}${_cat == null ? '' : '&cat=$_cat'}'),
+              onTap: () => context.push('/diplomacy/term?t=${Uri.encodeComponent(t.term)}${_cat == null || q.isNotEmpty ? '' : '&cat=$_cat'}'),
               child: Row(children: [
                 Container(width: 6, height: 40, decoration: BoxDecoration(color: t.cat.color, borderRadius: BorderRadius.circular(4))),
                 const SizedBox(width: 12),
@@ -111,7 +129,7 @@ class _DipVocabScreenState extends ConsumerState<DipVocabScreen> {
                       const SizedBox(width: 6),
                       Text(t.ipa, style: TextStyle(fontSize: 12.5, color: mutedText(context))),
                     ]),
-                    Text(t.km, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: mutedText(context))),
+                    Text(q.isEmpty ? t.km : '${t.cat.label} · ${t.km}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: mutedText(context))),
                   ]),
                 ),
                 const SizedBox(width: 8),
