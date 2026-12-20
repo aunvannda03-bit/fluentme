@@ -311,7 +311,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             onPressed: () async {
               final uri = Uri(scheme: 'mailto', path: email, query: 'subject=${Uri.encodeComponent('Your new FluentMe password')}&body=${Uri.encodeComponent(body)}');
               final ok = await launchUrl(uri);
-              if (!ok && c.mounted) showMessage(context, 'No email app found. Use Copy message instead.');
+              if (!ok && mounted) showMessage(context, 'No email app found. Use Copy message instead.');
             },
             icon: const Icon(Icons.send_rounded),
             label: const Text('Email it'),

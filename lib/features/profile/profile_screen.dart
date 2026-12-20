@@ -16,7 +16,7 @@ import '../onboarding/onboarding_screen.dart';
 
 const _displayLabels = {'full': 'Characters + pinyin + English', 'py': 'Characters + pinyin', 'hz': 'Characters only'};
 const _themeLabels = {'system': 'Automatic', 'light': 'Light', 'dark': 'Dark'};
-const _rateLabels = {0.8: 'Slower', 1.0: 'Normal', 1.2: 'Faster'};
+final _rateLabels = <double, String>{0.8: 'Slower', 1.0: 'Normal', 1.2: 'Faster'};
 const _accentLabels = {'en-GB': 'British English', 'en-US': 'American English'};
 
 class ProfileScreen extends ConsumerWidget {

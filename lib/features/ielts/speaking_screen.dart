@@ -83,6 +83,7 @@ class _SpeakingViewState extends ConsumerState<SpeakingView> {
     _tts = ref.read(ttsProvider);
     _speech = ref.read(speechProvider);
     _ctrl = ref.read(appProvider.notifier);
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     if (widget.fullTestOnly) WidgetsBinding.instance.addPostFrameCallback((_) => _begin(null));
   }
 

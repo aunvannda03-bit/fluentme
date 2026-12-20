@@ -134,10 +134,12 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     });
     try {
       final s = await generatePracticeSet(ref, k);
-      if (mounted) setState(() {
-        _set = s;
-        _round++;
-      });
+      if (mounted) {
+        setState(() {
+          _set = s;
+          _round++;
+        });
+      }
     } on AiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
