@@ -165,7 +165,8 @@ class HomeScreen extends ConsumerWidget {
             Expanded(
               child: AcademyCard(
                 english: true,
-                height: 150,
+                compact: true,
+                height: 170,
                 onTap: () => context.push('/english'),
                 footer: _AcademyProgress(st.minutesToday(Lang.en), p.enMinutes, AppColors.english),
               ),
@@ -174,7 +175,8 @@ class HomeScreen extends ConsumerWidget {
             Expanded(
               child: AcademyCard(
                 english: false,
-                height: 150,
+                compact: true,
+                height: 170,
                 onTap: () => context.push('/chinese'),
                 footer: _AcademyProgress(st.minutesToday(Lang.zh), p.zhMinutes, AppColors.chinese),
               ),

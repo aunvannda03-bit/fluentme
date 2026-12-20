@@ -1,0 +1,7 @@
+{
+  "name": "fluentme-db-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node schema_rls_test.mjs ../migrations" },
+  "devDependencies": { "@electric-sql/pglite": "^0.6.3" }
+}

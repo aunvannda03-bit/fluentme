@@ -8,8 +8,9 @@ import '../../shared/widgets/art.dart';
 import '../../shared/widgets/common.dart';
 
 class AcademyCard extends StatelessWidget {
-  const AcademyCard({super.key, required this.english, required this.onTap, this.height = 170, this.footer});
+  const AcademyCard({super.key, required this.english, required this.onTap, this.height = 170, this.footer, this.compact = false});
   final bool english;
+  final bool compact;
   final VoidCallback onTap;
   final double height;
   final Widget? footer;
@@ -35,18 +36,30 @@ class AcademyCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      FlagBadge(english ? FlagKind.uk : FlagKind.china, size: 52),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(english ? 'English' : 'Chinese',
-                              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy)),
-                          Text(english ? 'Fluency + IELTS' : 'Mandarin + HSK',
-                              style: const TextStyle(fontSize: 15, color: AppColors.navy, fontWeight: FontWeight.w500)),
-                        ]),
-                      ),
-                    ]),
+                    if (compact) ...[
+                      FlagBadge(english ? FlagKind.uk : FlagKind.china, size: 34),
+                      const SizedBox(height: 6),
+                      Text(english ? 'English' : 'Chinese',
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                      Text(english ? 'IELTS Academic' : 'HSK 3.0',
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5, color: AppColors.navy, fontWeight: FontWeight.w500)),
+                    ] else
+                      Row(children: [
+                        FlagBadge(english ? FlagKind.uk : FlagKind.china, size: 52),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(english ? 'English' : 'Chinese',
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                            Text(english ? 'Fluency + IELTS' : 'Mandarin + HSK',
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 15, color: AppColors.navy, fontWeight: FontWeight.w500)),
+                          ]),
+                        ),
+                      ]),
                     const Spacer(),
                     ?footer,
                   ]),

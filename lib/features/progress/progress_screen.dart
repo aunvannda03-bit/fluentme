@@ -88,7 +88,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                 const Row(children: [
                   Icon(Icons.local_fire_department_rounded, color: AppColors.amber),
                   SizedBox(width: 4),
-                  Text('Learning Streak', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                  Flexible(child: Text('Learning Streak', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
                 ]),
                 Text('${st.streak()} days', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                 Text('Longest: ${st.longestStreak()}', style: TextStyle(fontSize: 12, color: mutedText(context))),

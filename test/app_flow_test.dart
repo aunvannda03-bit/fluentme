@@ -23,7 +23,8 @@ void main() {
 
     expect(find.text("Let's set up your learning"), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'Sokha');
-    await tester.scrollUntilVisible(find.text('Continue'), 300);
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
