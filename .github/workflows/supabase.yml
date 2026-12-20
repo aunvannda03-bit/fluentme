@@ -70,7 +70,7 @@ jobs:
       - name: Set AI secrets (Gemini free tier via OpenAI-compatible API)
         if: steps.check.outputs.ready == 'true' && env.GEMINI_API_KEY != ''
         run: |
-          supabase secrets set --project-ref "${{ steps.check.outputs.ref }}" \
+          supabase secrets set --yes --project-ref "${{ steps.check.outputs.ref }}" \
             AI_PROVIDER=openai \
             OPENAI_API_KEY="$GEMINI_API_KEY" \
             OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai \
@@ -80,5 +80,5 @@ jobs:
       - name: Deploy Edge Functions
         if: steps.check.outputs.ready == 'true'
         run: |
-          supabase functions deploy ai-tutor --project-ref "${{ steps.check.outputs.ref }}" --use-api
-          supabase functions deploy delete-account --project-ref "${{ steps.check.outputs.ref }}" --use-api
+          supabase functions deploy ai-tutor --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
+          supabase functions deploy delete-account --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
