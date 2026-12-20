@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,5 +30,72 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Flutter version
-        run: flutter --version
+      # First run only: generate the Android project for this exact Flutter
+      # version and resolve compatible package versions, then commit them.
+      - name: Scaffold project (first run only)
+        if: hashFiles('pubspec.yaml') == ''
+        run: |
+          flutter create --org com.fluentme --project-name fluentme --platforms android \
+            --description "FluentMe: British English, IELTS Academic, Mandarin Chinese and HSK 3.0" -e .
+          flutter pub add flutter_riverpod go_router shared_preferences flutter_tts speech_to_text \
+            record just_audio path_provider path_drawing supabase_flutter
+          flutter pub get
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Scaffold Flutter project and resolve dependencies"
+          git push
+          # Reference copy of package APIs for development (separate branch).
+          CACHE="${PUB_CACHE:-$HOME/.pub-cache}/hosted/pub.dev"
+          mkdir -p /tmp/ref
+          for p in record just_audio flutter_tts speech_to_text path_drawing supabase_flutter functions_client gotrue go_router flutter_riverpod riverpod shared_preferences; do
+            d=$(ls -d "$CACHE/$p-"* 2>/dev/null | sort -V | tail -1)
+            [ -n "$d" ] && cp -r "$d/lib" "/tmp/ref/$p" && cp "$d/pubspec.yaml" "/tmp/ref/$p/pubspec.yaml" || true
+          done
+          cd /tmp/ref && git init -q -b deps-ref && git add -A && \
+            git -c user.name="github-actions[bot]" -c user.email="41898283+github-actions[bot]@users.noreply.github.com" commit -qm "Package API reference" && \
+            git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" deps-ref
+          echo "SCAFFOLDED=1" >> "$GITHUB_ENV"
+
+      - name: Write environment config
+        if: env.SCAFFOLDED != '1'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          printf '{"SUPABASE_URL":"%s","SUPABASE_ANON_KEY":"%s"}\n' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > env.json
+
+      - name: Install dependencies
+        if: env.SCAFFOLDED != '1'
+        run: flutter pub get
+
+      - name: Analyze
+        if: env.SCAFFOLDED != '1'
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        if: env.SCAFFOLDED != '1'
+        run: flutter test
+
+      - name: Build release APK
+        if: env.SCAFFOLDED != '1'
+        run: flutter build apk --release --dart-define-from-file=env.json
+
+      - name: Upload APK artifact
+        if: env.SCAFFOLDED != '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FluentMe-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish GitHub Release
+        if: env.SCAFFOLDED != '1' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          TAG="v${VERSION%%+*}-build${{ github.run_number }}"
+          cp build/app/outputs/flutter-apk/app-release.apk "FluentMe-${TAG}.apk"
+          gh release create "$TAG" "FluentMe-${TAG}.apk" \
+            --title "FluentMe ${TAG}" \
+            --notes "Android APK built from ${GITHUB_SHA::7}. Download the .apk on your Android phone and open it to install."
