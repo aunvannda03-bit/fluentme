@@ -1,13 +1,15 @@
 // POST /functions/v1/library-process   (administrator only)
 // Body: { "id": "<library item uuid>" }
 //
-// Downloads the item's PDF from the private "library" bucket, extracts its
-// text, and asks the AI to turn it into a lesson: summary, structure of the
+// Body may include "text" and "pages": text the app already extracted from
+// the PDF on the phone (preferred: large PDFs exceed the server's CPU limit).
+// Otherwise the PDF is downloaded from the private "library" bucket and
+// parsed here. Then it asks the AI to turn it into a lesson: summary, structure of the
 // document, key phrases, vocabulary, quiz and speaking practice. The result
 // is saved on the library item; the administrator then publishes it.
 import { extractText, getDocumentProxy } from "npm:unpdf@3.1.0";
 import { callModel, parseJsonObject, ProviderError } from "../_shared/ai_provider.ts";
-import { adminClient, authenticate } from "../_shared/auth.ts";
+import { authenticate } from "../_shared/auth.ts";
 import { ConfigError, corsHeaders, errorResponse, json } from "../_shared/http.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,17 +48,27 @@ Deno.serve(async (req) => {
     const { data: isAdmin, error: adminErr } = await auth.userClient.rpc("is_admin");
     if (adminErr || isAdmin !== true) return errorResponse("unauthenticated", "Administrator access only.", 403);
 
+    let given = "";
+    let givenPages = 0;
     try {
       const body = await req.json();
       id = typeof body?.id === "string" ? body.id : "";
+      given = typeof body?.text === "string" ? body.text.slice(0, MAX_STORED) : "";
+      givenPages = typeof body?.pages === "number" ? Math.max(0, Math.floor(body.pages)) : 0;
     } catch {
       return errorResponse("bad_request", "Invalid JSON.", 400);
     }
     if (!UUID.test(id)) return errorResponse("bad_request", "Invalid item.", 400);
 
-    const db = adminClient();
-    const { data: item, error } = await db.from("library_items").select("id,title,category,subcategory,description,file_path").eq("id", id).single();
-    if (error || !item) return errorResponse("bad_request", "Library item not found.", 404);
+    // Everything runs as the signed-in administrator (RLS allows it), so the
+    // function does not depend on the service-role key.
+    const db = auth.userClient;
+    const { data: item, error } = await db.from("library_items").select("id,title,category,subcategory,description,file_path").eq("id", id).maybeSingle();
+    if (error) {
+      console.error("library-process: select", error);
+      return errorResponse("bad_request", `Could not read the library item (${error.message}).`, 500);
+    }
+    if (!item) return errorResponse("bad_request", "Library item not found.", 404);
     await db.from("library_items").update({ status: "processing", error: null }).eq("id", id);
 
     const fail = async (message: string, status = 422) => {
@@ -64,20 +76,21 @@ Deno.serve(async (req) => {
       return errorResponse("bad_request", message, status);
     };
 
-    const file = await db.storage.from("library").download(item.file_path);
-    if (file.error || !file.data) return await fail("Could not read the PDF from storage.");
-    const bytes = new Uint8Array(await file.data.arrayBuffer());
-
-    let text = "";
-    let pages = 0;
-    try {
-      const pdf = await getDocumentProxy(bytes);
-      const out = await extractText(pdf, { mergePages: true });
-      pages = out.totalPages;
-      text = (Array.isArray(out.text) ? out.text.join("\n") : out.text).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-    } catch (e) {
-      console.error("library-process: pdf", e);
-      return await fail("This PDF could not be read. Try another file.");
+    let text = given.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    let pages = givenPages;
+    if (text.length < 40) {
+      const file = await db.storage.from("library").download(item.file_path);
+      if (file.error || !file.data) return await fail("Could not read the PDF from storage.");
+      const bytes = new Uint8Array(await file.data.arrayBuffer());
+      try {
+        const pdf = await getDocumentProxy(bytes);
+        const out = await extractText(pdf, { mergePages: true });
+        pages = out.totalPages;
+        text = (Array.isArray(out.text) ? out.text.join("\n") : out.text).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      } catch (e) {
+        console.error("library-process: pdf", e);
+        return await fail("This PDF could not be read. Try another file.");
+      }
     }
     if (text.length < 40) {
       return await fail("No text found. The PDF may be a scanned image; please upload a text-based PDF.");
@@ -115,25 +128,16 @@ Deno.serve(async (req) => {
     }
     if (!lesson) return await fail("The AI could not build a lesson from this document. Please try again.");
 
-    const { error: upErr } = await db.from("library_items").update({
-      status: "ready",
-      error: null,
-      pages,
-      content_text: text.slice(0, MAX_STORED),
-      lesson,
-      processed_at: new Date().toISOString(),
-    }).eq("id", id);
-    if (upErr) throw upErr;
+    const { error: upErr } = await db.rpc("library_save_lesson", { p_id: id, p_pages: pages, p_text: text.slice(0, MAX_STORED), p_lesson: lesson });
+    if (upErr) {
+      console.error("library-process: save", upErr);
+      return errorResponse("bad_request", `The lesson was built but could not be saved (${upErr.message}).`, 500);
+    }
     console.log(JSON.stringify({ fn: "library-process", id, pages, chars: text.length, by: auth.user.id }));
     return json({ ok: true, pages });
   } catch (e) {
     if (e instanceof ConfigError) return errorResponse("service_not_configured", "Library service is not configured.", 503);
     console.error("library-process: unexpected", e);
-    if (id) {
-      try {
-        await adminClient().from("library_items").update({ status: "failed", error: "Processing failed. Please try again." }).eq("id", id);
-      } catch { /* ignore */ }
-    }
     return errorResponse("internal_error", "Something went wrong. Please try again.", 500);
   }
 });

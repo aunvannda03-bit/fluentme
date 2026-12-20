@@ -27,10 +27,15 @@ enum AiTask {
   termPractice('term_practice'),
   friendChat('friend_chat'),
   pronunciationText('pronunciation_text'),
-  pronunciationCheck('pronunciation_check');
+  pronunciationCheck('pronunciation_check'),
+  ieltsReadingSection('ielts_reading_section'),
+  ieltsListeningPart('ielts_listening_part');
 
   const AiTask(this.id);
   final String id;
+
+  /// Long generations (exam sections, articles) get more time.
+  bool get slow => this == ieltsReadingSection || this == ieltsListeningPart || this == researchArticle;
 }
 
 class AiException implements Exception {
@@ -92,7 +97,7 @@ class SupabaseAiService implements AiService {
       try {
         final res = await _client.functions
             .invoke('ai-tutor', body: {'task': task.id, 'input': input})
-            .timeout(const Duration(seconds: 90));
+            .timeout(Duration(seconds: task.slow ? 150 : 90));
         final data = res.data;
         if (data is Map && data['result'] is Map) {
           final result = Map<String, dynamic>.from(data['result'] as Map);

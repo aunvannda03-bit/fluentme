@@ -6,6 +6,7 @@ import 'core/routing/app_router.dart';
 import 'core/services/account.dart';
 import 'core/theme/app_theme.dart';
 import 'data/app_controller.dart';
+import 'shared/widgets/intro_animation.dart';
 
 final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
@@ -52,6 +53,7 @@ class FluentMeApp extends ConsumerWidget {
         _ => ThemeMode.system,
       },
       routerConfig: router,
+      builder: (context, child) => IntroOverlay(child: child ?? const SizedBox.shrink()),
     );
   }
 }

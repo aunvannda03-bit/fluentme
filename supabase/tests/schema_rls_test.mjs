@@ -155,12 +155,15 @@ await expectErr('unknown type rejected', `insert into library_items (title, cate
 await expectOk('remove test IELTS item', `delete from library_items where category='ielts'`);
 await expectErr('cannot publish before processing', `update library_items set published = true`, /publish_only_ready/);
 await expectErr('bad file path rejected', `insert into library_items (title, file_path) values ('x', '../etc/passwd')`, /check/);
-await expectOk('admin marks ready and publishes', `update library_items set status='ready', published=true`);
+await expectOk('admin saves a lesson', `select library_save_lesson((select id from library_items limit 1), 3, 'text', '{"summary":"s"}'::jsonb)`);
+await expectVal('lesson saved and ready', `select status || ':' || pages || ':' || (lesson->>'summary') from library_items`, 'ready:3:s');
+await expectOk('admin publishes', `update library_items set published=true`);
 await db.exec(as(B));
 await expectVal('learner sees published item', `select count(*) from library_items`, 1);
 await expectErr('learner cannot add items', `insert into library_items (title, file_path) values ('x', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/x.pdf')`, /row-level security/);
 await expectVal('learner update affects 0 rows', `with u as (update library_items set title='hacked' returning 1) select count(*) from u`, 0);
 await expectErr('learner cannot write lesson content', `update library_items set lesson='{}'`, /permission denied/);
+await expectErr('learner cannot call the save function', `select library_save_lesson((select id from library_items limit 1), 1, 'x', '{}'::jsonb)`, /admin only/);
 await db.exec(as(ADM));
 await expectOk('admin unpublishes', `update library_items set published=false`);
 await db.exec(as(B));

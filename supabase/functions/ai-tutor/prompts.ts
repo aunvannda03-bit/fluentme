@@ -483,6 +483,55 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
         validate: (v) => typeof v.summary === "string",
       };
     }
+    case "ielts_reading_section": {
+      const section = num(input.section, 1, 3, 1);
+      const avoid = strList(input.avoid, 10, 80);
+      const count = section === 3 ? 14 : 13;
+      const style = section === 1
+        ? "a factual, descriptive academic text (e.g. history of an invention, natural science)"
+        : section === 2
+        ? "a text describing a process or research findings, with paragraphs labelled A-F"
+        : "a more complex discursive or argumentative academic text presenting different researchers' views";
+      return {
+        maxTokens: 4000,
+        system: `${SAFE} You write authentic-style IELTS Academic Reading material in British English, like Cambridge IELTS practice tests. ` +
+          "Use invented but plausible content; do not quote real copyrighted passages. Every answer must be clearly supported (or, for NOT GIVEN, clearly absent) in the passage. " +
+          `Completion answers must be words copied exactly from the passage and respect the word limit. ${JSON_RULE}`,
+        user: `Write Reading Passage ${section}: ${style}, 750-900 words, difficulty rising from passage 1 to 3.` +
+          (avoid.length ? ` Avoid these topics: ${avoid.join("; ")}.` : "") +
+          `\nThen write exactly ${count} questions numbered in order, in 2-3 groups of different IELTS types chosen from: ` +
+          `"tfng" (TRUE/FALSE/NOT GIVEN statements), "ynng" (YES/NO/NOT GIVEN about the writer's views; passage 3 only), "mcq" (4 options A-D), ` +
+          `"completion" (sentence/summary/note completion, NO MORE THAN TWO WORDS from the passage), "matching" (which paragraph A-F contains the information; passage 2 only).\n` +
+          `Return JSON: {"title":string,"topic":string,"passage":string (paragraphs separated by blank lines${section === 2 ? ", each starting with its letter, e.g. 'A  ...'" : ""}),` +
+          `"groups":[{"type":"tfng"|"ynng"|"mcq"|"completion"|"matching","instructions":string (exact IELTS-style instructions),` +
+          `"questions":[{"q":string,"options":[string] (mcq only, without letters),"answer":string (TRUE/FALSE/NOT GIVEN, YES/NO/NOT GIVEN, a letter A-D or A-F, or the exact word(s)),"accept":[string] (other acceptable spellings, completion only)}]}]}`,
+        validate: (v) => typeof v.passage === "string" && v.passage.length > 2500 && Array.isArray(v.groups) &&
+          (v.groups as Input[]).reduce((n, g) => n + (Array.isArray(g?.questions) ? (g.questions as unknown[]).length : 0), 0) === count,
+      };
+    }
+    case "ielts_listening_part": {
+      const part = num(input.part, 1, 4, 1);
+      const desc = [
+        "",
+        "Part 1: a conversation between two people in an everyday social context (e.g. booking, enquiry, registration). Include names spelled out letter by letter, numbers, dates and prices. Questions: form or note completion (ONE WORD AND/OR A NUMBER).",
+        "Part 2: a monologue in an everyday social context (e.g. a guide describing facilities or an event). Questions: 4-6 multiple choice (A-C) then plan/note completion (NO MORE THAN TWO WORDS).",
+        "Part 3: a conversation between two or three students and/or a tutor about an academic assignment. Questions: mostly multiple choice (A-C), some completion.",
+        "Part 4: an academic lecture (monologue) on a specific subject. Questions: note completion (ONE WORD ONLY), following the order of the lecture.",
+      ][part];
+      return {
+        maxTokens: 3500,
+        system: `${SAFE} You write authentic-style IELTS Listening material in British English, like Cambridge IELTS practice tests. ` +
+          "Write natural spoken language with realistic distractors (a speaker corrects themselves, changes a booking). Answers come in the same order as the questions. " +
+          `Completion answers must be words spoken in the script and respect the word limit. ${JSON_RULE}`,
+        user: `${desc}\nScript about 550-750 words.\n` +
+          `Return JSON: {"title":string,"context":string (one sentence the test-taker reads first, e.g. "You will hear a woman phoning a sports centre."),` +
+          `"speakers":[{"id":"A"|"B"|"C","role":string,"gender":"male"|"female"}],"script":[{"speaker":"A"|"B"|"C","text":string}],` +
+          `"groups":[{"type":"completion"|"mcq","instructions":string (exact IELTS-style, including the word limit),` +
+          `"questions":[{"q":string (use ____ for the gap),"options":[string] (mcq only, without letters),"answer":string (exact word(s)/number, or a letter A-C),"accept":[string]}]}]} with exactly 10 questions in total.`,
+        validate: (v) => Array.isArray(v.script) && (v.script as unknown[]).length >= 4 && Array.isArray(v.groups) &&
+          (v.groups as Input[]).reduce((n, g) => n + (Array.isArray(g?.questions) ? (g.questions as unknown[]).length : 0), 0) === 10,
+      };
+    }
     case "define_word": {
       const zh = input.lang === "zh";
       const word = str(input.word, 40);

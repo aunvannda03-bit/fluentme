@@ -27,7 +27,7 @@ class AcademiesScreen extends StatelessWidget {
               (Icons.menu_book_rounded, 'Diplomatic Dictionary', '/diplomacy/vocab'),
               (Icons.travel_explore_rounded, 'Geopolitics & Trade', '/diplomacy/lab'),
               (Icons.style_rounded, 'Vocabulary Flashcards', '/flashcards/en'),
-              (Icons.rule_rounded, 'Grammar', '/practice/en-grammar'),
+              (Icons.rule_rounded, 'Grammar (50-question test)', '/grammar'),
               (Icons.record_voice_over_rounded, 'Pronunciation', '/pronunciation'),
               (Icons.sports_esports_rounded, 'Games: Quiz & Hangman', '/games'),
             ],

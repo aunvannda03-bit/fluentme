@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
@@ -6,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/services/account.dart';
 import '../../core/services/backend.dart';
@@ -17,6 +17,7 @@ import '../../data/models.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/premium.dart';
 import '../diplomacy/diplomacy_hub.dart' show QuizBlock, cleanQuestions;
+import 'pdf_tools.dart';
 
 const libraryCategories = {
   'ielts': ('IELTS', Icons.workspace_premium_rounded),
@@ -51,6 +52,15 @@ String _msg(Object e) {
   if (e is StorageException) return 'Upload failed: ${e.message}';
   if (e is PostgrestException) return 'Could not save: ${e.message}';
   return 'Something went wrong. Check your connection and try again.';
+}
+
+/// Text extraction never blocks the upload: if it fails, the server tries.
+Future<(String, int)> _safeExtract(Uint8List bytes) async {
+  try {
+    return await extractPdfText(bytes);
+  } catch (_) {
+    return ('', 0);
+  }
 }
 
 String _uuid() {
@@ -159,9 +169,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         if (description.isNotEmpty) 'description': description,
         'file_path': path,
       }).select('id').single();
-      if (mounted) setState(() => _uploadStep = 'Extracting text and building the lesson with AI… (up to a minute)');
+      if (mounted) setState(() => _uploadStep = 'Reading the PDF on your phone…');
       await _load();
-      await db.functions.invoke('library-process', body: {'id': row['id']});
+      final (text, pageCount) = await _safeExtract(bytes);
+      if (mounted) setState(() => _uploadStep = 'Building the lesson with AI… (up to a minute)');
+      await db.functions.invoke('library-process', body: {'id': row['id'], 'text': text, 'pages': pageCount});
       if (mounted) showMessage(context, 'Lesson ready. Open it to check, then publish it for learners.');
     } catch (e) {
       if (mounted) showMessage(context, _msg(e));
@@ -477,15 +489,6 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
     }
   }
 
-  Future<void> _openPdf() async {
-    try {
-      final url = await Supabase.instance.client.storage.from('library').createSignedUrl('${_it!['file_path']}', 600);
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (e) {
-      if (mounted) showMessage(context, _msg(e));
-    }
-  }
-
   Future<void> _admin(String action) async {
     final db = Supabase.instance.client;
     setState(() => _busy = true);
@@ -494,7 +497,9 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
         case 'publish':
           await db.from('library_items').update({'published': !(_it!['published'] == true)}).eq('id', widget.id);
         case 'process':
-          await db.functions.invoke('library-process', body: {'id': widget.id});
+          final bytes = await db.storage.from('library').download('${_it!['file_path']}');
+          final (text, pageCount) = await _safeExtract(bytes);
+          await db.functions.invoke('library-process', body: {'id': widget.id, 'text': text, 'pages': pageCount});
         case 'delete':
           final ok = await showDialog<bool>(
             context: context,
@@ -540,6 +545,11 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text('Admin · status: ${it['status']}${it['published'] == true ? ' · published' : ' · not published'}', style: const TextStyle(fontWeight: FontWeight.w700)),
               if (it['error'] != null) Text('${it['error']}', style: const TextStyle(color: AppColors.error)),
+              if (it['status'] != 'ready')
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Tap "Build lesson" first. "Publish" turns on when the lesson is ready.', style: TextStyle(fontSize: 12.5, color: mutedText(context))),
+                ),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 FilledButton.icon(
@@ -547,7 +557,7 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
                   icon: Icon(it['published'] == true ? Icons.visibility_off_rounded : Icons.publish_rounded),
                   label: Text(it['published'] == true ? 'Unpublish' : 'Publish to learners'),
                 ),
-                OutlinedButton.icon(onPressed: _busy ? null : () => _admin('process'), icon: const Icon(Icons.refresh_rounded), label: const Text('Rebuild lesson')),
+                OutlinedButton.icon(onPressed: _busy ? null : () => _admin('process'), icon: const Icon(Icons.refresh_rounded), label: Text(it['status'] == 'ready' ? 'Rebuild lesson' : 'Build lesson')),
                 OutlinedButton.icon(onPressed: _busy ? null : () => _admin('delete'), icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error), label: const Text('Delete')),
               ]),
               if (_busy) const LoadingRow('Working…'),
@@ -558,7 +568,11 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
           AppCard(child: Text('${it['description']}', style: const TextStyle(height: 1.4))),
         ],
         const SizedBox(height: 10),
-        OutlinedButton.icon(onPressed: _openPdf, icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('Open the original PDF')),
+        GradientButton(
+          label: 'Read the PDF',
+          icon: Icons.picture_as_pdf_rounded,
+          onPressed: () => context.push('/library/${widget.id}/pdf', extra: it),
+        ),
         const SizedBox(height: 10),
         if (lesson == null)
           AppCard(child: Text(it['status'] == 'processing' ? 'The lesson is being built…' : 'No lesson yet.', style: TextStyle(color: mutedText(context))))

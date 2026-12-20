@@ -44,6 +44,23 @@ const diplomacyFacts = <(String, List<String>, int)>[
   ('What is ASEAN\'s motto?', ['Unity in Diversity', 'One Vision, One Identity, One Community', 'Peace and Prosperity', 'Together We Rise'], 1),
   ('Who appoints the UN Secretary-General?', ['The Security Council alone', 'The General Assembly, on the recommendation of the Security Council', 'The International Court of Justice', 'A vote of all citizens'], 1),
   ('A diplomat declared "persona non grata" must usually…', ['receive a medal', 'leave the host country', 'become an ambassador', 'sign a treaty'], 1),
+  ('Where is the UN Human Rights Council based?', ['New York', 'Geneva', 'The Hague', 'Vienna'], 1),
+  ('Where are the World Health Organization headquarters?', ['Geneva', 'Paris', 'Rome', 'London'], 0),
+  ('Where is the Food and Agriculture Organization (FAO) headquartered?', ['Rome', 'Geneva', 'Nairobi', 'Bangkok'], 0),
+  ('In which year was the Universal Declaration of Human Rights adopted?', ['1945', '1948', '1966', '1989'], 1),
+  ('In which year was the Paris Agreement on climate change adopted?', ['1997', '2009', '2015', '2021'], 2),
+  ('The Vienna Convention on Consular Relations was adopted in…', ['1951', '1961', '1963', '1969'], 2),
+  ('What is the main judicial organ of the United Nations?', ['International Criminal Court', 'International Court of Justice', 'Human Rights Council', 'Security Council'], 1),
+  ('How many judges sit on the International Court of Justice?', ['9', '12', '15', '21'], 2),
+  ('How long is the term of a non-permanent Security Council member?', ['One year', 'Two years', 'Four years', 'Five years'], 1),
+  ('Which UN body approves the UN budget?', ['The Security Council', 'The Secretariat', 'The General Assembly', 'The Economic and Social Council'], 2),
+  ('When did the ASEAN Charter enter into force?', ['1967', '1999', '2008', '2015'], 2),
+  ('What is the working language of ASEAN?', ['English', 'French', 'Malay', 'Chinese'], 0),
+  ('Who leads an embassy?', ['A consul', 'An ambassador', 'An attaché', 'A chargé de mission'], 1),
+  ('Which office mainly helps a country\'s citizens abroad with passports and visas?', ['A consulate', 'A parliament', 'A ministry of finance', 'A central bank'], 0),
+  ('In which year did Cambodia hold the ASEAN chairmanship most recently before 2023?', ['2012', '2018', '2020', '2022'], 3),
+  ('Where is UNICEF headquartered?', ['Geneva', 'New York', 'Vienna', 'Paris'], 1),
+  ('How many member states did ASEAN have after Cambodia joined in 1999?', ['5', '8', '10', '12'], 2),
 ];
 
 const quizModes = [
@@ -52,10 +69,11 @@ const quizModes = [
   ('khmer', 'Khmer ↔ English', Icons.translate_rounded, Color(0xFF0FA3B1)),
   ('facts', 'Diplomacy Knowledge', Icons.public_rounded, Color(0xFF1F9D57)),
   ('library', 'Library questions', Icons.local_library_rounded, Color(0xFF0E7C86)),
-  ('mixed', 'Mixed challenge', Icons.shuffle_rounded, Color(0xFFE0442B)),
+  ('mixed', 'All (mixed)', Icons.shuffle_rounded, Color(0xFFE0442B)),
 ];
 
 const hangmanSources = [
+  ('all', 'All (mixed)', Icons.shuffle_rounded, Color(0xFFE0442B)),
   ('dictionary', 'Diplomatic Dictionary', Icons.menu_book_rounded, Color(0xFF7B4FE0)),
   ('vocab', 'English Vocabulary', Icons.abc_rounded, Color(0xFF2F7BFF)),
   ('general', 'Library: General Knowledge', Icons.public_rounded, Color(0xFF1F9D57)),
@@ -92,10 +110,10 @@ class GamesScreen extends ConsumerWidget {
       children: [
         _GameBanner(
           title: 'Quiz',
-          subtitle: 'Beat the clock: 10 questions, 3 hearts',
+          subtitle: '10 to 50 questions · score out of 100',
           colors: const [Color(0xFF2F7BFF), Color(0xFF6A3DF0)],
           icon: Icons.quiz_rounded,
-          stat: 'Best ${best('quiz.best')} pts',
+          stat: 'Best ${best('quiz.best')}/100',
         ),
         const SizedBox(height: 10),
         GridView.count(
@@ -107,7 +125,7 @@ class GamesScreen extends ConsumerWidget {
           childAspectRatio: 1.6,
           children: [
             for (final (id, label, icon, color) in quizModes)
-              _ModeTile(label: label, icon: icon, color: color, sub: 'Best ${best('quiz.best.$id')}', onTap: () => context.push('/games/quiz/$id')),
+              _ModeTile(label: label, icon: icon, color: color, sub: 'Best ${best('quiz.best.$id')}/100', onTap: () => context.push('/games/quiz/$id')),
           ],
         ),
         const SizedBox(height: 18),
@@ -209,7 +227,16 @@ _Q _choice(Random r, String q, String correct, List<String> pool, String tag) {
   return _Q(q, opts, opts.indexOf(correct), tag);
 }
 
-List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? rnd}) {
+/// How many questions a mode can offer.
+int quizPoolSize(String mode, int libraryCount) => switch (mode) {
+      'vocab' => englishWords.length,
+      'dictionary' || 'khmer' => dipTerms.length,
+      'facts' => diplomacyFacts.length,
+      'library' => libraryCount,
+      _ => englishWords.length + dipTerms.length * 2 + diplomacyFacts.length + libraryCount,
+    };
+
+List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? rnd, int count = 10}) {
   final r = rnd ?? Random();
   List<_Q> vocab() => [
         for (final w in englishWords) _choice(r, 'Which word means: "${w.meaning}"?', w.word, [for (final x in englishWords) x.word], 'Vocabulary'),
@@ -247,7 +274,7 @@ List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? r
     'library' => lib(),
     _ => [...vocab(), ...dict(), ...khmer(), ...facts(), ...lib()],
   };
-  return (all..shuffle(r)).where((q) => q.options.length >= 2 && q.answer >= 0).take(10).toList();
+  return (all..shuffle(r)).where((q) => q.options.length >= 2 && q.answer >= 0).take(count).toList();
 }
 
 class QuizGameScreen extends ConsumerStatefulWidget {
@@ -260,7 +287,10 @@ class QuizGameScreen extends ConsumerStatefulWidget {
 class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
   static const _seconds = 15;
   List<_Q>? _qs;
-  int _i = 0, _score = 0, _hearts = 3, _streak = 0, _left = _seconds;
+  List<Map<String, dynamic>>? _libQs;
+  int _count = 10;
+  bool _started = false;
+  int _i = 0, _correct = 0, _streak = 0, _left = _seconds;
   int? _picked;
   bool _over = false;
   Timer? _timer;
@@ -282,8 +312,26 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
       libQs = [for (final d in docs) ...cleanQuestions((d['lesson'] as Map)['quiz'])];
     }
     if (!mounted) return;
-    setState(() => _qs = buildQuiz(widget.mode, libQs));
-    _tick();
+    setState(() => _libQs = libQs);
+  }
+
+  int get _available => quizPoolSize(widget.mode, _libQs?.length ?? 0);
+
+  /// Score out of 100.
+  int get _score => _qs == null || _qs!.isEmpty ? 0 : (100 * _correct / _qs!.length).round();
+
+  void _begin() {
+    setState(() {
+      _qs = buildQuiz(widget.mode, _libQs ?? const [], count: min(_count, _available));
+      _started = true;
+      _i = 0;
+      _correct = 0;
+      _streak = 0;
+      _picked = null;
+      _over = false;
+      _wrong.clear();
+    });
+    if (_qs!.isNotEmpty) _tick();
   }
 
   @override
@@ -310,16 +358,15 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
       _picked = i;
       if (right) {
         _streak++;
-        _score += 10 + _left + (_streak >= 3 ? 5 : 0);
+        _correct++;
       } else {
         _streak = 0;
-        _hearts--;
         _wrong.add(q);
       }
     });
     Future.delayed(const Duration(milliseconds: 1100), () {
       if (!mounted) return;
-      if (_hearts <= 0 || _i + 1 >= _qs!.length) {
+      if (_i + 1 >= _qs!.length) {
         _finish();
       } else {
         setState(() {
@@ -339,42 +386,31 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
     for (final k in ['quiz.best', 'quiz.best.${widget.mode}']) {
       if (_score > (int.tryParse(d.drafts['game.$k'] ?? '') ?? 0)) ctrl.setDraft('game.$k', '$_score');
     }
-    final correct = _i + 1 - _wrong.length;
-    ctrl.completeActivity(lang: Lang.en, skill: 'vocabulary', label: 'Game · Quiz · $_label', start: _start, score: correct.toDouble(), max: (_i + 1).toDouble(), source: ScoreSource.objective);
+    ctrl.completeActivity(lang: Lang.en, skill: 'vocabulary', label: 'Game · Quiz · $_label', start: _start, score: _correct.toDouble(), max: _qs!.length.toDouble(), source: ScoreSource.objective);
   }
 
-  void _restart() {
-    setState(() {
-      _qs = null;
-      _i = 0;
-      _score = 0;
-      _hearts = 3;
-      _streak = 0;
-      _picked = null;
-      _over = false;
-      _wrong.clear();
-    });
-    _init();
-  }
+  void _restart() => setState(() {
+        _started = false;
+        _over = false;
+      });
 
   @override
   Widget build(BuildContext context) {
     final qs = _qs;
+    final playing = _started && qs != null && qs.isNotEmpty && !_over;
     return PremiumPage(
       title: 'Quiz · $_label',
-      header: qs == null || qs.isEmpty || _over
+      header: !playing
           ? null
           : Row(children: [
-              for (var h = 0; h < 3; h++) Icon(h < _hearts ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: const Color(0xFFFF5A5F)),
+              _chip(Icons.check_circle_rounded, '$_correct/${qs.length}'),
               const Spacer(),
-              _chip(Icons.star_rounded, '$_score'),
-              const SizedBox(width: 8),
               _chip(Icons.local_fire_department_rounded, '$_streak'),
               const SizedBox(width: 8),
             ]),
       children: [
-        if (qs == null) const LoadingRow('Preparing questions…'),
-        if (qs != null && qs.isEmpty)
+        if (!_started) ..._setup(),
+        if (_started && qs != null && qs.isEmpty)
           AppCard(
             child: Text(
               widget.mode == 'library'
@@ -383,10 +419,41 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
               style: TextStyle(color: mutedText(context)),
             ),
           ),
-        if (qs != null && qs.isNotEmpty && !_over) ..._question(qs[_i], qs.length),
+        if (playing) ..._question(qs[_i], qs.length),
         if (_over) ..._results(),
       ],
     );
+  }
+
+  List<Widget> _setup() {
+    if (_libQs == null) return const [LoadingRow('Preparing questions…')];
+    final avail = _available;
+    return [
+      AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('How many questions?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text('$avail available in this mode · $_seconds seconds each · score out of 100',
+              style: TextStyle(color: mutedText(context), fontSize: 13)),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final n in const [10, 20, 30, 40, 50])
+              ChoiceChip(
+                label: Text('$n'),
+                selected: _count == n,
+                onSelected: n > avail && n != 10 ? null : (_) => setState(() => _count = n),
+              ),
+          ]),
+          if (_count > avail)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('This mode has $avail questions, so you will get $avail.', style: const TextStyle(color: AppColors.amber, fontWeight: FontWeight.w600)),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 14),
+      GradientButton(label: 'Start quiz', icon: Icons.play_arrow_rounded, onPressed: avail == 0 ? null : _begin),
+    ];
   }
 
   Widget _chip(IconData icon, String t) => Container(
@@ -448,10 +515,10 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
         gradient: Premium.gradient,
         child: Column(children: [
           const Icon(Icons.emoji_events_rounded, color: AppColors.amber, size: 56),
-          Text('$_score points', style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
-          Text(_hearts <= 0 ? 'Out of hearts' : 'Round complete', style: const TextStyle(color: Colors.white70)),
+          Text('$_score / 100', style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w800)),
+          Text('$_correct of ${_qs!.length} correct', style: const TextStyle(color: Colors.white70)),
           const SizedBox(height: 6),
-          Text('Best: $best', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+          Text('Best: $best / 100', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
         ]),
       ),
       if (_wrong.isNotEmpty) ...[
@@ -523,6 +590,7 @@ class _HangmanScreenState extends ConsumerState<HangmanScreen> {
 
   String get _pool => 'game.hangman.${widget.source}';
   bool get _library => widget.source == 'general' || widget.source == 'other';
+  bool get _all => widget.source == 'all';
   String get _label => hangmanSources.firstWhere((s) => s.$1 == widget.source, orElse: () => hangmanSources.first).$2;
 
   @override
@@ -543,8 +611,9 @@ class _HangmanScreenState extends ConsumerState<HangmanScreen> {
 
   Future<void> _load() async {
     var words = <HangWord>[];
-    if (_library) {
-      final docs = await _libraryLessons([widget.source]);
+    if (_all) words = [...builtInWords('dictionary'), ...builtInWords('vocab')];
+    if (_library || _all) {
+      final docs = await _libraryLessons(_all ? const ['general', 'other'] : [widget.source]);
       for (final d in docs) {
         for (final h in ((d['lesson'] as Map)['hangman'] as List? ?? const [])) {
           if (h is Map && h['answer'] is String && h['clue'] is String) {
@@ -554,9 +623,11 @@ class _HangmanScreenState extends ConsumerState<HangmanScreen> {
           }
         }
       }
-    } else {
+    } else if (!_all) {
       words = builtInWords(widget.source);
     }
+    final seenAnswers = <String>{};
+    words = [for (final w in words) if (seenAnswers.add(w.answer)) w];
     if (!mounted) return;
     setState(() => _words = words);
     if (words.isNotEmpty) _next();

@@ -10,7 +10,9 @@ import 'package:fluentme/data/fresh.dart';
 import 'package:fluentme/data/content/chinese_course.dart';
 import 'package:fluentme/data/content/diplomacy_content.dart';
 import 'package:fluentme/features/english/pronunciation_screen.dart';
+import 'package:fluentme/data/content/grammar_test.dart';
 import 'package:fluentme/features/games/games_screens.dart';
+import 'package:fluentme/features/ielts/ielts_exam_screen.dart';
 import 'package:fluentme/data/content/fluency_content.dart';
 import 'package:fluentme/features/practice/flashcards_screen.dart' show deckFor;
 import 'package:flutter_test/flutter_test.dart';
@@ -270,6 +272,29 @@ void main() {
       expect(cleanAnswer('communiqué'), isNull);
       expect(builtInWords('dictionary'), isNotEmpty);
       expect(builtInWords('vocab'), isNotEmpty);
+    });
+
+    test('IELTS exam marking and bands', () {
+      expect(answerMatches(' The Market ', 'market', const []), isTrue);
+      expect(answerMatches('colour', 'color', const ['colour']), isTrue);
+      expect(answerMatches('NOT GIVEN', 'NOT GIVEN', const []), isTrue);
+      expect(answerMatches('', 'x', const []), isFalse);
+      expect(bandFromRaw(40, listening: true), 9.0);
+      expect(bandFromRaw(30, listening: false), 7.0);
+      expect(bandFromRaw(23, listening: true), 6.0);
+      final s = parseSection({'title': 't', 'passage': 'p', 'groups': [
+        {'type': 'tfng', 'instructions': 'i', 'questions': [{'q': 'a', 'answer': 'TRUE'}, {'q': 'b', 'answer': 'FALSE'}]},
+      ]}, 14, listening: false);
+      expect(s.questions.map((q) => q.number), [14, 15]);
+    });
+
+    test('grammar test has 50 valid questions and quiz counts', () {
+      expect(grammarTest, hasLength(50));
+      for (final q in grammarTest) {
+        expect(q.answer, inInclusiveRange(0, q.options.length - 1), reason: q.q);
+      }
+      expect(buildQuiz('mixed', const [], count: 50), hasLength(50));
+      expect(buildQuiz('facts', const [], count: 50).length, diplomacyFacts.length);
     });
 
     test('plan focus swaps English items and keeps 30 minutes', () {
