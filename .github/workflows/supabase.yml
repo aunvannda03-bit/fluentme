@@ -1,0 +1,69 @@
+name: Deploy Supabase backend
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', '.github/workflows/supabase.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      AI_MODEL: ${{ secrets.AI_MODEL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        id: check
+        run: |
+          missing=""
+          for v in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_URL; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Skipping deploy. Missing repository secrets:$missing"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            ref=$(echo "$SUPABASE_URL" | sed -E 's#https://([a-z0-9]+)\.supabase\.co/?#\1#')
+            echo "ref=$ref" >> "$GITHUB_OUTPUT"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: supabase/setup-cli@v1
+        if: steps.check.outputs.ready == 'true'
+        with:
+          version: latest
+
+      - name: Link project
+        if: steps.check.outputs.ready == 'true'
+        run: supabase link --project-ref "${{ steps.check.outputs.ref }}" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Apply database migrations
+        if: steps.check.outputs.ready == 'true'
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD" --include-all
+
+      - name: Set AI secrets (Gemini free tier via OpenAI-compatible API)
+        if: steps.check.outputs.ready == 'true' && env.GEMINI_API_KEY != ''
+        run: |
+          supabase secrets set --project-ref "${{ steps.check.outputs.ref }}" \
+            AI_PROVIDER=openai \
+            OPENAI_API_KEY="$GEMINI_API_KEY" \
+            OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai \
+            AI_MODEL="${AI_MODEL:-gemini-flash-latest}" \
+            AI_DAILY_LIMIT=80
+
+      - name: Deploy Edge Functions
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          supabase functions deploy ai-tutor --project-ref "${{ steps.check.outputs.ref }}" --use-api
+          supabase functions deploy delete-account --project-ref "${{ steps.check.outputs.ref }}" --use-api

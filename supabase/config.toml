@@ -1,0 +1,9 @@
+# Minimal Supabase CLI config for FluentMe. Cloud settings are managed in the
+# Supabase dashboard; this file lets the CLI link, push migrations and deploy.
+project_id = "fluentme"
+
+[functions.ai-tutor]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
