@@ -46,3 +46,14 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# FluentMe secrets: never commit
+env.json
+env.*.json
+!env.example.json
+supabase/.env
+supabase/functions/.env
+*.jks
+*.keystore
+android/key.properties
+node_modules/

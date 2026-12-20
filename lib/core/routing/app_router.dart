@@ -1,0 +1,85 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/app_controller.dart';
+import '../../data/models.dart';
+import '../../features/academies/academies_screen.dart';
+import '../../features/academies/chinese_academy_screen.dart';
+import '../../features/academies/english_academy_screen.dart';
+import '../../features/auth/sign_in_screen.dart';
+import '../../features/chinese/characters_screen.dart';
+import '../../features/chinese/pinyin_basics_screen.dart';
+import '../../features/chinese/pinyin_trainer_screen.dart';
+import '../../features/coach/chat_screen.dart';
+import '../../features/coach/coach_screen.dart';
+import '../../features/coach/roleplay_screen.dart';
+import '../../features/home/home_screen.dart';
+import '../../features/hsk/hsk_screen.dart';
+import '../../features/ielts/ielts_dashboard_screen.dart';
+import '../../features/ielts/mock_test_screen.dart';
+import '../../features/ielts/speaking_screen.dart';
+import '../../features/ielts/writing_screen.dart';
+import '../../features/onboarding/choose_academy_screen.dart';
+import '../../features/onboarding/onboarding_screen.dart';
+import '../../features/onboarding/splash_screen.dart';
+import '../../features/practice/flashcards_screen.dart';
+import '../../features/practice/practice_screen.dart';
+import '../../features/profile/profile_screen.dart';
+import '../../features/progress/progress_screen.dart';
+import '../../features/shell/main_shell.dart';
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final onboarded = ref.read(appProvider).data.profile.onboarded;
+  Lang langOf(GoRouterState s) => s.pathParameters['lang'] == 'zh' ? Lang.zh : Lang.en;
+
+  return GoRouter(
+    initialLocation: onboarded ? '/home' : '/splash',
+    routes: [
+      GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
+      GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingScreen()),
+      GoRoute(path: '/choose', builder: (_, _) => const ChooseAcademyScreen()),
+      GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => MainShell(shell: shell),
+        branches: [
+          StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (_, _) => const HomeScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/academies', builder: (_, _) => const AcademiesScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/coach', builder: (_, _) => const CoachScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/progress', builder: (_, _) => const ProgressScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen())]),
+        ],
+      ),
+      GoRoute(path: '/english', builder: (_, _) => const EnglishAcademyScreen()),
+      GoRoute(path: '/chinese', builder: (_, _) => const ChineseAcademyScreen()),
+      GoRoute(path: '/ielts', builder: (_, _) => const IeltsDashboardScreen()),
+      GoRoute(path: '/ielts/speaking', builder: (_, _) => const SpeakingScreen()),
+      GoRoute(
+        path: '/ielts/writing',
+        builder: (_, s) => WritingScreen(initialMode: s.uri.queryParameters['mode']),
+      ),
+      GoRoute(path: '/ielts/mock', builder: (_, _) => const MockTestScreen()),
+      GoRoute(path: '/practice/:kind', builder: (_, s) => PracticeScreen(kind: s.pathParameters['kind']!)),
+      GoRoute(path: '/flashcards/:lang', builder: (_, s) => FlashcardsScreen(lang: langOf(s))),
+      GoRoute(path: '/chinese/pinyin', builder: (_, _) => const PinyinTrainerScreen()),
+      GoRoute(path: '/chinese/basics', builder: (_, _) => const PinyinBasicsScreen()),
+      GoRoute(path: '/chinese/characters', builder: (_, _) => const CharactersScreen()),
+      GoRoute(path: '/hsk', builder: (_, _) => const HskScreen()),
+      GoRoute(path: '/roleplay/:lang', builder: (_, s) => RoleplayScreen(lang: langOf(s))),
+      GoRoute(
+        path: '/chat/:lang',
+        builder: (_, s) => ChatScreen(
+          lang: langOf(s),
+          scenarioIndex: int.tryParse(s.uri.queryParameters['scenario'] ?? '') ?? 0,
+          sessionId: s.uri.queryParameters['session'],
+        ),
+      ),
+    ],
+    errorBuilder: (context, state) => Scaffold(
+      appBar: AppBar(),
+      body: Center(
+        child: FilledButton(onPressed: () => context.go('/home'), child: const Text('Back to Home')),
+      ),
+    ),
+  );
+});

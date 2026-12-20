@@ -1,0 +1,146 @@
+import 'dart:convert';
+
+import 'package:fluentme/core/utils/ielts.dart';
+import 'package:fluentme/data/content/chinese_content.dart';
+import 'package:fluentme/data/content/english_content.dart';
+import 'package:fluentme/data/content/practice.dart';
+import 'package:fluentme/data/models.dart';
+import 'package:fluentme/data/stats.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('IELTS rounding', () {
+    test('rounds to the nearest half band, .25 and .75 rounding up', () {
+      expect(roundBand(6.125), 6.0);
+      expect(roundBand(6.25), 6.5);
+      expect(roundBand(6.375), 6.5);
+      expect(roundBand(6.75), 7.0);
+      expect(roundBand(6.625), 6.5);
+    });
+
+    test('overall band averages four skills', () {
+      expect(overallBand(6.5, 6.5, 5.0, 7.0), 6.5); // 6.25 -> 6.5
+      expect(overallBand(4.0, 3.5, 4.0, 4.0), 4.0); // 3.875 -> 4.0
+      expect(overallBand(6.0, 6.0, 6.0, 6.5), 6.0); // 6.125 -> 6.0
+    });
+
+    test('writing estimate weights Task 2 twice', () {
+      expect(writingEstimate(6.0, 7.0), 6.5); // 20/3 = 6.67 -> 6.5
+      expect(writingEstimate(5.0, 7.0), 6.5); // 19/3 = 6.33 -> 6.5
+      expect(writingEstimate(null, 7.0), isNull);
+    });
+
+    test('band validation', () {
+      expect(isValidBand(7.5), isTrue);
+      expect(isValidBand('6.5'), isTrue);
+      expect(isValidBand(9.5), isFalse);
+      expect(isValidBand(null), isFalse);
+    });
+  });
+
+  group('Models', () {
+    test('language record survives a JSON round trip', () {
+      final rec = LanguageRecord()
+        ..log.add(LogEntry(time: DateTime(2026, 12, 20, 9), lang: Lang.zh, skill: 'pinyin', label: 'Tones', minutes: 5, score: 8, max: 10, source: ScoreSource.objective))
+        ..srs['你好'] = SrsCard(box: 2, due: DateTime(2026, 12, 22))
+        ..corrections.add(Correction(original: '我是学生吗', corrected: '你是学生吗', category: 'pronouns'))
+        ..weak['pronouns'] = 2;
+      final back = LanguageRecord.fromJson(jsonDecode(jsonEncode(rec.toJson())));
+      expect(back.log.single.score, 8);
+      expect(back.log.single.source, ScoreSource.objective);
+      expect(back.srs['你好']!.box, 2);
+      expect(back.corrections.single.corrected, '你是学生吗');
+      expect(back.weak['pronouns'], 2);
+    });
+
+    test('corrupt or partial JSON falls back safely', () {
+      expect(LanguageRecord.fromJson('nonsense').log, isEmpty);
+      expect(Profile.fromJson({'ieltsTarget': 'x'}).ieltsTarget, 7.5);
+      expect(LogEntry.fromJson({'l': 'fr', 't': 1}), isNull);
+    });
+
+    test('AI corrections are validated', () {
+      expect(Correction.fromAi({'original': 'I goed', 'corrected': 'I went', 'category': 'Past Tense'})!.category, 'past tense');
+      expect(Correction.fromAi({'original': '', 'corrected': 'x'}), isNull);
+      expect(Correction.fromAi('bad'), isNull);
+    });
+
+    test('AI practice sets are validated', () {
+      final ok = PracticeSet.fromAi({
+        'title': 'T',
+        'passage': 'P',
+        'questions': [
+          for (var i = 0; i < 3; i++) {'q': 'Q$i', 'options': ['a', 'b'], 'answer': 1, 'explanation': 'e'},
+        ],
+      }, Lang.en, 'reading');
+      expect(ok, isNotNull);
+      final badAnswer = PracticeSet.fromAi({
+        'questions': [
+          for (var i = 0; i < 3; i++) {'q': 'Q', 'options': ['a', 'b'], 'answer': 5},
+        ],
+      }, Lang.en, 'reading');
+      expect(badAnswer, isNull);
+      final listeningWithoutLines = PracticeSet.fromAi({
+        'questions': [
+          for (var i = 0; i < 3; i++) {'q': 'Q', 'options': ['a', 'b'], 'answer': 0},
+        ],
+      }, Lang.en, 'listening');
+      expect(listeningWithoutLines, isNull);
+    });
+  });
+
+  group('Stats', () {
+    test('daily plan splits 30 + 30 minutes as specified', () {
+      final plan = Stats(AppData()).plan();
+      int sum(Lang l) => plan.where((e) => e.$1.lang == l).fold(0, (a, e) => a + e.$2);
+      expect(sum(Lang.en), 30);
+      expect(sum(Lang.zh), 30);
+    });
+
+    test('plan scales and drops a language set to zero minutes', () {
+      final d = AppData(profile: Profile(enMinutes: 60, zhMinutes: 0));
+      final plan = Stats(d).plan();
+      expect(plan.every((e) => e.$1.lang == Lang.en), isTrue);
+      expect(plan.fold(0, (a, e) => a + e.$2), 60);
+    });
+
+    test('streak counts consecutive days across both languages', () {
+      final now = DateTime.now();
+      final d = AppData();
+      LogEntry e(int daysAgo, Lang l) => LogEntry(time: now.subtract(Duration(days: daysAgo)), lang: l, skill: 'reading', label: 'x', minutes: 5);
+      d.en.log.addAll([e(0, Lang.en), e(2, Lang.en), e(5, Lang.en)]);
+      d.zh.log.addAll([e(1, Lang.zh), e(4, Lang.zh), e(6, Lang.zh)]);
+      final st = Stats(d);
+      expect(st.streak(), 3);
+      expect(st.longestStreak(), 3);
+    });
+
+    test('percent uses only objective scores', () {
+      final d = AppData();
+      d.en.log.addAll([
+        LogEntry(time: DateTime.now(), lang: Lang.en, skill: 'reading', label: 'a', minutes: 5, score: 3, max: 6, source: ScoreSource.objective),
+        LogEntry(time: DateTime.now(), lang: Lang.en, skill: 'reading', label: 'b', minutes: 5, score: 6, max: 6, source: ScoreSource.objective),
+        LogEntry(time: DateTime.now(), lang: Lang.en, skill: 'reading', label: 'c', minutes: 5, score: 7, max: 9, source: ScoreSource.aiEstimate),
+      ]);
+      expect(Stats(d).percent(Lang.en, 'reading'), 75);
+      expect(Stats(d).percent(Lang.zh, 'reading'), isNull);
+    });
+  });
+
+  group('Built-in content', () {
+    test('every built-in question has a valid answer', () {
+      for (final s in [...englishReadingSets, ...englishListeningSets, englishGrammarSet, ...chineseReadingSets, ...chineseListeningSets, chineseGrammarSet]) {
+        for (final q in s.questions) {
+          expect(q.answer, inInclusiveRange(0, q.options.length - 1), reason: '${s.title}: ${q.prompt}');
+        }
+        if (s.skill == 'listening') expect(s.lines, isNotEmpty);
+      }
+    });
+
+    test('tone sets have four tones each', () {
+      for (final set in toneSets) {
+        expect(set, hasLength(4));
+      }
+    });
+  });
+}
