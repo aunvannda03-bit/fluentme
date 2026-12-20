@@ -23,7 +23,11 @@ void main() {
 
     expect(find.text("Let's set up your learning"), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'Sokha');
-    await tester.ensureVisible(find.text('Continue'));
+    await tester.scrollUntilVisible(
+      find.text('Continue'),
+      300,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
