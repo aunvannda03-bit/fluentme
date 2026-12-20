@@ -9,6 +9,7 @@ import '../../data/stats.dart';
 import '../../shared/widgets/art.dart';
 import '../../shared/widgets/common.dart';
 import 'flashcards_card.dart';
+import '../chinese/course_card.dart';
 
 class ChineseAcademyScreen extends ConsumerWidget {
   const ChineseAcademyScreen({super.key});
@@ -40,6 +41,8 @@ class ChineseAcademyScreen extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const CourseCard(),
+            const SizedBox(height: 12),
             GridView.count(
               crossAxisCount: 2,
               shrinkWrap: true,

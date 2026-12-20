@@ -385,6 +385,29 @@ class _PolicyWritingScreenState extends ConsumerState<PolicyWritingScreen> {
             Text(_prompt, style: const TextStyle(height: 1.4)),
             const SizedBox(height: 6),
             Text(kind.$3, style: TextStyle(fontSize: 12.5, color: mutedText(context))),
+            Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Structure and template', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.blue)),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (part, how) in briefStructure[_kind] ?? const <(String, String)>[])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text.rich(TextSpan(children: [
+                        TextSpan(text: '$part: ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        TextSpan(text: how),
+                      ])),
+                    ),
+                  TextButton.icon(
+                    onPressed: () => context.push('/library'),
+                    icon: const Icon(Icons.local_library_rounded, size: 18),
+                    label: const Text('See real examples in Library Resources'),
+                  ),
+                ],
+              ),
+            ),
           ]),
         ),
         const SizedBox(height: 10),

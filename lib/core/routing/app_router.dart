@@ -11,6 +11,9 @@ import '../../features/academies/chinese_academy_screen.dart';
 import '../../features/academies/english_academy_screen.dart';
 import '../../features/auth/sign_in_screen.dart';
 import '../../features/chinese/characters_screen.dart';
+import '../../features/chinese/course_screens.dart';
+import '../../features/english/pronunciation_screen.dart';
+import '../../features/library/library_screens.dart';
 import '../../features/chinese/pinyin_basics_screen.dart';
 import '../../features/chinese/pinyin_trainer_screen.dart';
 import '../../features/coach/chat_screen.dart';
@@ -73,13 +76,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/flashcards/:lang', builder: (_, s) => FlashcardsScreen(lang: langOf(s))),
       GoRoute(path: '/chinese/pinyin', builder: (_, _) => const PinyinTrainerScreen()),
       GoRoute(path: '/chinese/basics', builder: (_, _) => const PinyinBasicsScreen()),
-      GoRoute(path: '/chinese/characters', builder: (_, _) => const CharactersScreen()),
+      GoRoute(path: '/chinese/characters', builder: (_, s) => CharactersScreen(initial: s.uri.queryParameters['c'])),
       GoRoute(path: '/hsk', builder: (_, _) => const HskScreen()),
       GoRoute(path: '/fluency', builder: (_, s) => FluencySetupScreen(initialTopic: s.uri.queryParameters['topic'])),
       GoRoute(
         path: '/voice',
         builder: (_, s) => VoiceCoachScreen(config: s.extra is FluencyConfig ? s.extra! as FluencyConfig : const FluencyConfig(topicId: 'general')),
       ),
+      GoRoute(path: '/chinese/course', builder: (_, _) => const ChineseCourseScreen()),
+      GoRoute(path: '/chinese/lesson/:id', builder: (_, s) => CourseLessonScreen(id: s.pathParameters['id']!)),
+      GoRoute(path: '/pronunciation', builder: (_, _) => const PronunciationScreen()),
+      GoRoute(path: '/library', builder: (_, _) => const LibraryScreen()),
+      GoRoute(path: '/library/:id', builder: (_, s) => LibraryItemScreen(id: s.pathParameters['id']!)),
       GoRoute(path: '/friend', builder: (_, _) => const FriendScreen()),
       GoRoute(path: '/diplomacy', builder: (_, _) => const DiplomacyHubScreen()),
       GoRoute(path: '/diplomacy/vocab', builder: (_, s) => DipVocabScreen(cat: s.uri.queryParameters['cat'])),

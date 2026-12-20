@@ -24,12 +24,15 @@ class AcademiesScreen extends StatelessWidget {
               (Icons.record_voice_over_rounded, 'English Fluency', '/fluency'),
               (Icons.workspace_premium_rounded, 'IELTS Preparation', '/ielts'),
               (Icons.account_balance_rounded, 'Diplomatic & UN English', '/diplomacy'),
+              (Icons.menu_book_rounded, 'Diplomatic Dictionary', '/diplomacy/vocab'),
               (Icons.travel_explore_rounded, 'Geopolitics & Trade', '/diplomacy/lab'),
               (Icons.style_rounded, 'Vocabulary Flashcards', '/flashcards/en'),
               (Icons.rule_rounded, 'Grammar', '/practice/en-grammar'),
-              (Icons.newspaper_rounded, 'English News', '/practice/en-news'),
+              (Icons.record_voice_over_rounded, 'Pronunciation', '/pronunciation'),
             ],
           ),
+          SizedBox(height: 16),
+          _LibraryPanel(),
           SizedBox(height: 16),
           _AcademyPanel(
             english: false,
@@ -37,6 +40,7 @@ class AcademiesScreen extends StatelessWidget {
             tagline: 'Mandarin • HSK 3.0',
             route: '/chinese',
             items: [
+              (Icons.school_rounded, 'Chinese from Zero (5 stages)', '/chinese/course'),
               (Icons.graphic_eq_rounded, 'Pinyin & Pronunciation', '/chinese/pinyin'),
               (Icons.mic_rounded, 'Speaking & Listening', '/chat/zh'),
               (Icons.menu_book_rounded, 'Reading & Writing', '/practice/zh-reading'),
@@ -131,4 +135,39 @@ class _AcademyPanel extends StatelessWidget {
       ]),
     );
   }
+}
+
+class _LibraryPanel extends StatelessWidget {
+  const _LibraryPanel();
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF0E7C86), Color(0xFF0B4F7A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [BoxShadow(color: const Color(0xFF0E2A5E).withValues(alpha: 0.12), blurRadius: 16, offset: const Offset(0, 6))],
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: () => context.push('/library'),
+            child: const Padding(
+              padding: EdgeInsets.all(18),
+              child: Row(children: [
+                Icon(Icons.local_library_rounded, color: Colors.white, size: 44),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Library Resources', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                    SizedBox(height: 2),
+                    Text('Real documents turned into lessons: notes verbales, press conferences, speeches and more',
+                        style: TextStyle(color: Colors.white, fontSize: 13, height: 1.3)),
+                  ]),
+                ),
+                Icon(Icons.chevron_right_rounded, color: Colors.white),
+              ]),
+            ),
+          ),
+        ),
+      );
 }

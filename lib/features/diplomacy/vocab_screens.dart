@@ -58,11 +58,7 @@ class _DipVocabScreenState extends ConsumerState<DipVocabScreen> {
     final cat = _cat == null ? null : DipCat.values.byName(_cat!);
     final tutor = switch (_cat) { 'un' => 'un', 'trade' => 'trade', 'geopolitics' => 'geopolitics', 'policy' => 'policy', _ => 'diplomatic' };
     return PremiumPage(
-      title: switch (_cat) {
-        'un' => 'UN Terminology',
-        'trade' => 'Trade & Economic Diplomacy',
-        _ => 'Technical Vocabulary',
-      },
+      title: 'Diplomatic Dictionary',
       subtitle: cat == null ? 'Diplomacy · UN · Geopolitics · Trade · Policy' : cat.label,
       header: TextField(
         onChanged: (v) => setState(() => _q = v),

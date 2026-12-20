@@ -7,7 +7,9 @@ import 'package:fluentme/data/content/practice.dart';
 import 'package:fluentme/data/models.dart';
 import 'package:fluentme/data/stats.dart';
 import 'package:fluentme/data/fresh.dart';
+import 'package:fluentme/data/content/chinese_course.dart';
 import 'package:fluentme/data/content/diplomacy_content.dart';
+import 'package:fluentme/features/english/pronunciation_screen.dart';
 import 'package:fluentme/data/content/fluency_content.dart';
 import 'package:fluentme/features/practice/flashcards_screen.dart' show deckFor;
 import 'package:flutter_test/flutter_test.dart';
@@ -223,6 +225,31 @@ void main() {
       for (final s in simScenarios) {
         expect(fluencyTopics.any((t) => t.id == s.topicId), isTrue, reason: s.title);
       }
+    });
+
+    test('Chinese course is well formed', () {
+      final ids = <String>{};
+      expect(chineseCourse, hasLength(5));
+      for (final st in chineseCourse) {
+        expect(st.lessons, isNotEmpty, reason: st.title);
+        for (final l in st.lessons) {
+          expect(ids.add(l.id), isTrue, reason: 'duplicate ${l.id}');
+          expect(lessonById(l.id), same(l));
+          for (final b in l.blocks) {
+            for (final q in b.quiz) {
+              expect(q.answer, inInclusiveRange(0, q.options.length - 1), reason: q.q);
+            }
+            for (final i in b.items) {
+              expect(i.pinyin, isNotEmpty, reason: i.hanzi);
+            }
+          }
+        }
+      }
+    });
+
+    test('pronunciation alignment marks missed words', () {
+      expect(alignWords(['the', 'three', 'reports'], ['the', 'tree', 'reports']), [true, false, true]);
+      expect(alignWords(['a', 'b'], []), [false, false]);
     });
 
     test('plan focus swaps English items and keeps 30 minutes', () {

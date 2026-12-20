@@ -1,0 +1,138 @@
+// POST /functions/v1/library-process   (administrator only)
+// Body: { "id": "<library item uuid>" }
+//
+// Downloads the item's PDF from the private "library" bucket, extracts its
+// text, and asks the AI to turn it into a lesson: summary, structure of the
+// document, key phrases, vocabulary, quiz and speaking practice. The result
+// is saved on the library item; the administrator then publishes it.
+import { extractText, getDocumentProxy } from "npm:unpdf@3.1.0";
+import { callModel, parseJsonObject, ProviderError } from "../_shared/ai_provider.ts";
+import { adminClient, authenticate } from "../_shared/auth.ts";
+import { ConfigError, corsHeaders, errorResponse, json } from "../_shared/http.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_STORED = 60_000;
+const MAX_FOR_AI = 20_000;
+
+const CATEGORY: Record<string, string> = {
+  note_verbale: "note verbale (third-person diplomatic note)",
+  press_conference: "press conference transcript or statement",
+  speech: "speech or formal statement",
+  policy_brief: "policy brief",
+  letter: "formal diplomatic letter",
+  report: "report",
+  treaty: "treaty or agreement text",
+  other: "document",
+};
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function validLesson(v: Obj): boolean {
+  const qs = v.quiz;
+  return typeof v.summary === "string" && Array.isArray(v.structure) && Array.isArray(v.vocabulary) &&
+    Array.isArray(qs) && qs.length >= 3 &&
+    qs.every((q) => isObj(q) && typeof q.q === "string" && Array.isArray(q.options) && typeof q.answer === "number" &&
+      q.answer >= 0 && q.answer < (q.options as unknown[]).length);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return errorResponse("method_not_allowed", "Use POST.", 405);
+  let id = "";
+  try {
+    const auth = await authenticate(req);
+    if (!auth) return errorResponse("unauthenticated", "Please sign in again.", 401);
+    const { data: isAdmin, error: adminErr } = await auth.userClient.rpc("is_admin");
+    if (adminErr || isAdmin !== true) return errorResponse("unauthenticated", "Administrator access only.", 403);
+
+    try {
+      const body = await req.json();
+      id = typeof body?.id === "string" ? body.id : "";
+    } catch {
+      return errorResponse("bad_request", "Invalid JSON.", 400);
+    }
+    if (!UUID.test(id)) return errorResponse("bad_request", "Invalid item.", 400);
+
+    const db = adminClient();
+    const { data: item, error } = await db.from("library_items").select("id,title,category,description,file_path").eq("id", id).single();
+    if (error || !item) return errorResponse("bad_request", "Library item not found.", 404);
+    await db.from("library_items").update({ status: "processing", error: null }).eq("id", id);
+
+    const fail = async (message: string, status = 422) => {
+      await db.from("library_items").update({ status: "failed", error: message }).eq("id", id);
+      return errorResponse("bad_request", message, status);
+    };
+
+    const file = await db.storage.from("library").download(item.file_path);
+    if (file.error || !file.data) return await fail("Could not read the PDF from storage.");
+    const bytes = new Uint8Array(await file.data.arrayBuffer());
+
+    let text = "";
+    let pages = 0;
+    try {
+      const pdf = await getDocumentProxy(bytes);
+      const out = await extractText(pdf, { mergePages: true });
+      pages = out.totalPages;
+      text = (Array.isArray(out.text) ? out.text.join("\n") : out.text).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    } catch (e) {
+      console.error("library-process: pdf", e);
+      return await fail("This PDF could not be read. Try another file.");
+    }
+    if (text.length < 40) {
+      return await fail("No text found. The PDF may be a scanned image; please upload a text-based PDF.");
+    }
+
+    const kind = CATEGORY[item.category] ?? "document";
+    const system =
+      "You are FluentMe's Diplomatic English teacher. Turn a document uploaded by the administrator into a British English lesson for B1–C1 learners " +
+      "(Cambodian diplomats and students). Use ONLY the document: do not invent facts, names, dates or quotations, and do not attribute anything the document does not say. " +
+      "Quote short phrases from the document exactly when showing structure and key phrases. Give Khmer translations for vocabulary. " +
+      "Reply with one JSON object only, no markdown fences or commentary.";
+    const user =
+      `Document type: ${kind}. Title: ${item.title}. ${item.description ? `Note from admin: ${item.description}.` : ""}\n` +
+      `<document>\n${text.slice(0, MAX_FOR_AI)}\n</document>\n` +
+      `Return JSON: {"summary":string (3-4 sentences: what the document is and its purpose),` +
+      `"structure":[{"part":string,"purpose":string,"example":string (short quote from the document)}] (the document's sections in order, 4-8),` +
+      `"template":string (a reusable fill-in-the-blanks template of this document type, using [brackets] for parts to change),` +
+      `"key_phrases":[{"phrase":string,"use":string}] (6-10 formal set phrases from the document),` +
+      `"vocabulary":[{"term":string,"meaning":string,"khmer":string}] (8-12 terms),` +
+      `"quiz":[{"q":string,"options":[string],"answer":number (0-based),"explanation":string}] (5 questions about structure, language and content),` +
+      `"speaking":[{"prompt":string,"model_answer":string}] (3 speaking tasks, e.g. read a section aloud, explain the purpose, role-play delivering it)}`;
+
+    let lesson: Obj | null = null;
+    for (let attempt = 0; attempt < 2 && !lesson; attempt++) {
+      try {
+        const out = await callModel({ system, user, maxTokens: 3500 });
+        const parsed = parseJsonObject(out);
+        if (parsed && validLesson(parsed)) lesson = parsed;
+      } catch (e) {
+        if (e instanceof ProviderError && attempt === 1) {
+          console.error("library-process: provider", e.status, e.message);
+        }
+      }
+    }
+    if (!lesson) return await fail("The AI could not build a lesson from this document. Please try again.");
+
+    const { error: upErr } = await db.from("library_items").update({
+      status: "ready",
+      error: null,
+      pages,
+      content_text: text.slice(0, MAX_STORED),
+      lesson,
+      processed_at: new Date().toISOString(),
+    }).eq("id", id);
+    if (upErr) throw upErr;
+    console.log(JSON.stringify({ fn: "library-process", id, pages, chars: text.length, by: auth.user.id }));
+    return json({ ok: true, pages });
+  } catch (e) {
+    if (e instanceof ConfigError) return errorResponse("service_not_configured", "Library service is not configured.", 503);
+    console.error("library-process: unexpected", e);
+    if (id) {
+      try {
+        await adminClient().from("library_items").update({ status: "failed", error: "Processing failed. Please try again." }).eq("id", id);
+      } catch { /* ignore */ }
+    }
+    return errorResponse("internal_error", "Something went wrong. Please try again.", 500);
+  }
+});

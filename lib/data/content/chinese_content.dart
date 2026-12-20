@@ -79,6 +79,21 @@ const hanziInfo = {
   '火': ('huǒ', 'fire'), '山': ('shān', 'mountain'), '日': ('rì', 'sun; day'), '月': ('yuè', 'moon; month'),
   '一': ('yī', 'one'), '二': ('èr', 'two'), '三': ('sān', 'three'), '天': ('tiān', 'sky; day'),
   '吃': ('chī', 'to eat'), '喝': ('hē', 'to drink'), '家': ('jiā', 'home; family'), '爱': ('ài', 'love'),
+  '四': ('sì', 'four'), '五': ('wǔ', 'five'), '六': ('liù', 'six'), '七': ('qī', 'seven'), '八': ('bā', 'eight'),
+  '九': ('jiǔ', 'nine'), '十': ('shí', 'ten'), '百': ('bǎi', 'hundred'), '年': ('nián', 'year'), '号': ('hào', 'date; number'),
+  '星': ('xīng', 'star'), '期': ('qī', 'period'), '今': ('jīn', 'now; today'), '明': ('míng', 'bright; next'), '点': ('diǎn', "o'clock; dot"),
+  '分': ('fēn', 'minute'), '半': ('bàn', 'half'), '岁': ('suì', 'years old'), '是': ('shì', 'to be'), '的': ('de', "possessive 's"),
+  '不': ('bù', 'not'), '他': ('tā', 'he'), '她': ('tā', 'she'), '们': ('men', 'plural suffix'), '爸': ('bà', 'dad'),
+  '妈': ('mā', 'mum'), '子': ('zǐ', 'child'), '女': ('nǚ', 'woman'), '男': ('nán', 'man'), '很': ('hěn', 'very'),
+  '多': ('duō', 'many'), '少': ('shǎo', 'few'), '买': ('mǎi', 'to buy'), '钱': ('qián', 'money'), '块': ('kuài', 'yuan (spoken)'),
+  '车': ('chē', 'vehicle'), '饭': ('fàn', 'rice; meal'), '茶': ('chá', 'tea'), '书': ('shū', 'book'), '看': ('kàn', 'to look; read'),
+  '听': ('tīng', 'to listen'), '说': ('shuō', 'to speak'), '什': ('shén', 'what (in 什么)'), '么': ('me', 'suffix (in 什么)'), '哪': ('nǎ', 'which'),
+  '谁': ('shéi', 'who'), '几': ('jǐ', 'how many'), '在': ('zài', 'at; in'), '有': ('yǒu', 'to have'), '没': ('méi', 'not (have)'),
+  '吗': ('ma', 'question particle'), '呢': ('ne', 'particle: and you?'), '了': ('le', 'completed action'), '来': ('lái', 'to come'), '去': ('qù', 'to go'),
+  '上': ('shàng', 'up; on'), '下': ('xià', 'down; under'), '叫': ('jiào', 'to be called'), '名': ('míng', 'name'), '字': ('zì', 'character; word'),
+  '姓': ('xìng', 'surname'), '王': ('wáng', 'king; Wang'), '会': ('huì', 'can; meeting'), '汉': ('hàn', 'Chinese (Han)'), '语': ('yǔ', 'language'),
+  '工': ('gōng', 'work'), '作': ('zuò', 'to do'), '米': ('mǐ', 'rice; metre'), '菜': ('cài', 'dish; vegetable'), '喜': ('xǐ', 'to like'),
+  '欢': ('huān', 'happy'), '左': ('zuǒ', 'left'), '右': ('yòu', 'right'), '前': ('qián', 'front'), '后': ('hòu', 'behind'),
 };
 
 /// Each set: the same syllable in tones 1–4.

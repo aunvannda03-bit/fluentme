@@ -396,7 +396,8 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
       return {
         maxTokens: 2200,
         system:
-          `${SAFE} You are FluentMe's Policy Writing Coach. Assess a learner's ${kind === "brief" ? "policy brief" : kind === "statement" ? "formal statement" : kind === "letter" ? "formal diplomatic letter" : "meeting summary"} in British English. ` +
+          `${SAFE} You are FluentMe's Policy Writing Coach. Assess a learner's ${kind === "brief" ? "policy brief" : kind === "statement" ? "formal statement" : kind === "letter" ? "formal diplomatic letter" : kind === "note" ? "note verbale (a formal third-person diplomatic note: opening compliments, body introduced with 'has the honour to', closing complimentary formula renewing the assurances of highest consideration, place and date; no signature)" : "meeting summary"} in British English. ` +
+          (kind === "note" ? "Check especially: consistent third person (never I/we/you), the standard opening and closing formulas, correct names of the sending and receiving institutions, and the courteous, impersonal register. " : "") +
           `Rate 1-5 on: Task achievement, Structure and organisation, Formal and diplomatic register, Grammar and accuracy, Vocabulary and terminology, Clarity and concision${kind === "brief" ? ", Quality of recommendations" : ""}. ` +
           `Give an estimated CEFR level (e.g. "B2+") as an estimate only. Quote the learner's words in corrections. Keep the improved version close to the learner's ideas. The text has about ${words} words. ${JSON_RULE}`,
         user:
@@ -450,6 +451,36 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
           (convo ? `Reply to ${user || "the user"}'s last message.` : "Greet them warmly and start the conversation with one friendly question.") +
           `\nReturn JSON: {"reply":string,"remember":[string] (0-3 new lasting facts about the user, short, e.g. "Is preparing for IELTS 7.5"),"forget":[string] (facts from the memory list that are now wrong, copied exactly)}`,
         validate: (v) => typeof v.reply === "string" && v.reply.trim().length > 0,
+      };
+    }
+    case "pronunciation_text": {
+      const topic = str(input.topic, 20, "everyday");
+      const recent = strList(input.recent, 12, 30);
+      const theme = topic === "diplomacy" ? "diplomacy, the UN or international relations"
+        : topic === "ielts" ? "an IELTS Academic topic such as education, technology or the environment"
+        : topic === "trade" ? "international trade and economic cooperation"
+        : topic === "sounds" ? "any everyday topic, packed with the learner's difficult sounds"
+        : "everyday life";
+      return {
+        maxTokens: 700,
+        system: `${SAFE} You write short read-aloud paragraphs for British English pronunciation practice for a ${str(input.en_level, 10, "B1–B2")} learner whose first language is Khmer. ` +
+          `Include natural examples of sounds Khmer speakers find hard: final consonants and -ed/-s endings, th /θ ð/, v vs w, consonant clusters, long vs short vowels, word stress. ${JSON_RULE}`,
+        user: `Theme: ${theme}.${recent.length ? ` Words the learner recently missed: ${recent.join(", ")} (include some of them).` : ""}\n` +
+          `Return JSON: {"paragraph":string (60-90 words, 4-6 sentences),"focus":[string] (3-4 short labels for the sounds practised, e.g. "final -ed")}`,
+        validate: (v) => typeof v.paragraph === "string" && v.paragraph.length > 80,
+      };
+    }
+    case "pronunciation_check": {
+      const missed = strList(input.missed, 40, 30);
+      return {
+        maxTokens: 1400,
+        system: `${SAFE} You are a British English pronunciation coach for a learner whose first language is Khmer. ` +
+          "You only have the target text and what the phone's speech recogniser heard, not the audio. Infer likely pronunciation problems from words that were misrecognised or missed " +
+          "(for example 'tree' heard for 'three' suggests /θ/ → /t/; a missing -ed suggests a dropped final consonant). Be honest that this is an inference, encouraging and specific. " +
+          `Give British (RP) IPA. ${JSON_RULE}`,
+        user: `Target text: ${str(input.target, 1600)}\n<learner>Speech recognition heard: ${str(input.heard, 1600)}</learner>\nWords not matched: ${missed.join(", ") || "none"}\n` +
+          `Return JSON: {"summary":string (2-3 sentences),"issues":[{"word":string,"ipa":string,"issue":string,"tip":string,"practice":[string] (2-3 short words or phrases)}] (up to 6, most important first),"drills":[string] (3 short sentences to practise)}`,
+        validate: (v) => typeof v.summary === "string",
       };
     }
     case "define_word": {

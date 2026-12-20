@@ -26,7 +26,7 @@ class EnglishAcademyScreen extends ConsumerWidget {
       ('Reading', 'reading', 'Academic passages', '/practice/en-reading'),
       ('Writing', 'writing', 'Journal, IELTS Task 1 and Task 2', '/ielts/writing'),
       ('Grammar', 'grammar', 'Drills focused on your mistakes', '/practice/en-grammar'),
-      ('English News', 'reading', 'Summaries of real news with questions', '/practice/en-news'),
+      ('Pronunciation', 'speaking', 'British sounds, stress and intonation · read-aloud test with AI coaching', '/pronunciation'),
     ];
     return Scaffold(
       body: ListView(padding: EdgeInsets.zero, children: [

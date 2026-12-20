@@ -654,7 +654,42 @@ const briefKinds = [
   ('statement', 'Statement or speech', 'A short formal statement for a meeting (150-300 words).'),
   ('letter', 'Formal diplomatic letter', 'A courteous official letter to a counterpart (150-250 words).'),
   ('summary', 'Meeting summary', 'A neutral record of a meeting: participants, points raised, outcomes (150-250 words).'),
+  ('note', 'Note Verbale', 'A formal third-person note between an embassy and a ministry (120-250 words).'),
 ];
+
+/// Structure guide shown with each writing type.
+const briefStructure = {
+  'brief': [
+    ('Title and summary', 'One clear title; 2-3 sentences with the issue and your main recommendation.'),
+    ('Background', 'The facts the reader needs, with sources where possible.'),
+    ('Options', '2-3 realistic options with benefits, costs and risks.'),
+    ('Recommendations', 'Specific actions: who should do what, and by when.'),
+  ],
+  'statement': [
+    ('Opening', '"Thank you, Chair." Thank the organisers; align with group statements if relevant.'),
+    ('Position', 'Your country\'s view, with two or three reasons.'),
+    ('Commitments or proposals', 'What your country has done or proposes.'),
+    ('Closing', '"I thank you." A short concluding sentence.'),
+  ],
+  'letter': [
+    ('Salutation', '"Excellency," or "Dear Minister,".'),
+    ('Purpose', 'State why you are writing in the first paragraph.'),
+    ('Details', 'Proposals, dates, contacts.'),
+    ('Courteous close', '"Please accept, Excellency, the assurances of my highest consideration."'),
+  ],
+  'summary': [
+    ('Heading', 'Meeting, date, place, participants.'),
+    ('Points raised', 'Neutral, in reported speech: "The delegation of X noted that…"'),
+    ('Outcomes', 'Decisions, agreed actions and follow-up dates.'),
+  ],
+  'note': [
+    ('Reference number', 'e.g. "No. 123/2026" at the top.'),
+    ('Opening formula', '"The Embassy of the Kingdom of Cambodia presents its compliments to the Ministry of Foreign Affairs of [country] and has the honour to…"'),
+    ('Body', 'Third person throughout: "The Embassy would be grateful if the Ministry could…". Never use I, we or you.'),
+    ('Closing formula', '"The Embassy of the Kingdom of Cambodia avails itself of this opportunity to renew to the Ministry of Foreign Affairs the assurances of its highest consideration."'),
+    ('Place, date and seal', '"[City], [date]". A note verbale is initialled and stamped with the official seal, not signed.'),
+  ],
+};
 
 const briefPrompts = {
   'brief': [
@@ -674,6 +709,13 @@ const briefPrompts = {
     'Write to a counterpart ministry proposing bilateral consultations next month.',
     'Write to an international organisation thanking it for technical assistance and proposing next steps.',
     'Write a letter of congratulation to a new ambassador on presenting credentials.',
+  ],
+  'note': [
+    'Write a note verbale from your Embassy to the host Ministry of Foreign Affairs requesting a meeting for a visiting delegation.',
+    'Write a note verbale informing the Ministry of the arrival of a new diplomat at your Embassy.',
+    'Write a note verbale requesting visas for an official delegation attending a regional conference.',
+    'Write a note verbale from your Ministry to an embassy thanking it for humanitarian assistance after floods.',
+    'Write a note verbale proposing dates for bilateral consultations on trade cooperation.',
   ],
   'summary': [
     'Summarise a bilateral meeting on education cooperation (invent reasonable details).',

@@ -34,13 +34,16 @@ final hanziDataProvider = FutureProvider<Map<String, HanziData>>((ref) async {
 });
 
 class CharactersScreen extends ConsumerStatefulWidget {
-  const CharactersScreen({super.key});
+  const CharactersScreen({super.key, this.initial});
+
+  /// Character to open first (from a course lesson).
+  final String? initial;
   @override
   ConsumerState<CharactersScreen> createState() => _CharactersScreenState();
 }
 
 class _CharactersScreenState extends ConsumerState<CharactersScreen> with SingleTickerProviderStateMixin {
-  String _char = hanziInfo.keys.first;
+  late String _char = hanziInfo.containsKey(widget.initial) ? widget.initial! : hanziInfo.keys.first;
   late final AnimationController _anim = AnimationController(vsync: this, value: 1);
   bool _quiz = false;
   int _current = 0, _mistakes = 0, _missesThisStroke = 0;

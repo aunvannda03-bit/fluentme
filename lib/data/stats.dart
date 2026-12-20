@@ -20,7 +20,7 @@ const planTemplate = [
   PlanItem('en-listening', Lang.en, 'listening', 7, 'Listening', 'British conversation and questions', '/practice/en-listening'),
   PlanItem('en-reading', Lang.en, 'reading', 7, 'Reading', 'Academic passage and questions', '/practice/en-reading'),
   PlanItem('en-writing', Lang.en, 'writing', 8, 'Writing', 'IELTS writing with feedback', '/ielts/writing'),
-  PlanItem('zh-pinyin', Lang.zh, 'pinyin', 5, 'Pinyin and pronunciation', 'Tones and listening practice', '/chinese/pinyin'),
+  PlanItem('zh-pinyin', Lang.zh, 'pinyin', 5, 'Course lesson', 'Chinese from Zero: your next lesson', '/chinese/course'),
   PlanItem('zh-vocab', Lang.zh, 'vocabulary', 8, 'Vocabulary and characters', 'Flashcards with spaced repetition', '/flashcards/zh'),
   PlanItem('zh-listening', Lang.zh, 'listening', 7, 'Listening', 'Short Mandarin dialogue', '/practice/zh-listening'),
   PlanItem('zh-speaking', Lang.zh, 'speaking', 5, 'Speaking', 'Talk with your Chinese teacher', '/chat/zh'),
@@ -31,7 +31,7 @@ const planTemplate = [
 /// IELTS items in the English half of the plan.
 const dipPlanItems = [
   PlanItem('en-dip-speaking', Lang.en, 'speaking', 8, 'Diplomatic speaking', 'Negotiation and speaking simulator', '/diplomacy/simulator'),
-  PlanItem('en-dip-vocab', Lang.en, 'vocabulary', 7, 'Technical vocabulary', 'Diplomacy, UN and trade terms', '/diplomacy/vocab'),
+  PlanItem('en-dip-vocab', Lang.en, 'vocabulary', 7, 'Diplomatic Dictionary', 'Diplomacy, UN, trade and policy terms', '/diplomacy/vocab'),
   PlanItem('en-dip-lab', Lang.en, 'reading', 7, 'Research Lab', 'Read and analyse an international issue', '/diplomacy/lab'),
   PlanItem('en-dip-writing', Lang.en, 'writing', 8, 'Policy writing', 'Brief, statement or formal letter', '/diplomacy/writing'),
 ];

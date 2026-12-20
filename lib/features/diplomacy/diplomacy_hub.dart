@@ -27,13 +27,12 @@ class DiplomacyHubScreen extends ConsumerWidget {
     final saved = d.en.custom.where((w) => dipTerms.any((t) => t.term == w.word)).length;
     final sections = [
       (Icons.account_balance_rounded, const Color(0xFF1B3F86), 'Diplomatic English Academy', 'Formal register with the Diplomatic English Coach', '/fluency?topic=diplomatic'),
-      (Icons.public_rounded, const Color(0xFF2F80ED), 'UN Terminology & International Organisations', 'UN bodies, procedure and resolution language', '/diplomacy/vocab?cat=un'),
+      (Icons.menu_book_rounded, AppColors.vocabulary, 'Diplomatic Dictionary', 'Diplomacy, UN, geopolitics, trade and policy · ${dipTerms.length} terms · $saved saved', '/diplomacy/vocab'),
       (Icons.travel_explore_rounded, const Color(0xFF0FA3B1), 'Geopolitics & International Affairs Research Lab', 'Read, analyse, debate and write', '/diplomacy/lab'),
-      (Icons.directions_boat_rounded, const Color(0xFF1F9D57), 'International Trade & Economic Diplomacy', 'Tariffs, agreements and WTO terms', '/diplomacy/vocab?cat=trade'),
       (Icons.handshake_rounded, const Color(0xFFE0442B), 'Diplomatic Speaking & Negotiation Simulator', 'UN meetings, trade talks, press conferences', '/diplomacy/simulator'),
       (Icons.description_rounded, const Color(0xFFB7791F), 'Diplomatic Writing & Policy Briefs', 'Briefs, statements, letters and summaries', '/diplomacy/writing'),
       (Icons.workspace_premium_rounded, const Color(0xFFD93A3A), 'IELTS Academic Practice', 'All four skills; international-affairs themes', '/ielts'),
-      (Icons.style_rounded, AppColors.vocabulary, 'Technical Vocabulary Builder', '${dipTerms.length} terms · $saved saved to flashcards', '/diplomacy/vocab'),
+      (Icons.local_library_rounded, const Color(0xFF0E7C86), 'Library Resources', 'Real templates: notes verbales, press conferences, speeches', '/library'),
       (Icons.event_note_rounded, const Color(0xFF7B4FE0), 'Daily Learning Plan', 'Fit diplomacy into your 30 English minutes', '/diplomacy/plan'),
       (Icons.insights_rounded, const Color(0xFF0E7C86), 'Progress & Competency Analytics', 'Your diplomatic English skills', '/diplomacy/progress'),
     ];
