@@ -82,3 +82,21 @@ jobs:
         run: |
           supabase functions deploy ai-tutor --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
           supabase functions deploy delete-account --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
+
+      - name: Smoke test (function reachable, Gemini key and model work)
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$SUPABASE_URL/functions/v1/ai-tutor")
+          echo "ai-tutor without sign-in -> HTTP $code (401 expected)"
+          [ "$code" = "401" ] || { echo "::error::ai-tutor did not respond as expected"; exit 1; }
+          if [ -n "$GEMINI_API_KEY" ]; then
+            model="${AI_MODEL:-gemini-flash-latest}"
+            body=$(jq -n --arg m "$model" '{model:$m, max_tokens:600, reasoning_effort:"low", response_format:{type:"json_object"},
+              messages:[{role:"user", content:"Reply with JSON {\"ok\":true,\"hello\":\"你好\"} only."}]}')
+            res=$(curl -s -w '\n%{http_code}' https://generativelanguage.googleapis.com/v1beta/openai/chat/completions \
+              -H "Authorization: Bearer $GEMINI_API_KEY" -H 'Content-Type: application/json' -d "$body")
+            status=$(echo "$res" | tail -1)
+            echo "Gemini model $model -> HTTP $status"
+            echo "$res" | head -n -1 | jq -r '.choices[0].message.content // .error.message // .' | head -c 400; echo
+            [ "$status" = "200" ] || { echo "::error::Gemini request failed (check GEMINI_API_KEY / AI_MODEL)"; exit 1; }
+          fi

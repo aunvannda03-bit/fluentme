@@ -54,12 +54,16 @@ async function callAnthropic(req: AiRequest): Promise<string> {
 async function callOpenAi(req: AiRequest): Promise<string> {
   const key = requireEnv("OPENAI_API_KEY");
   const base = (Deno.env.get("OPENAI_BASE_URL") ?? "https://api.openai.com/v1").replace(/\/$/, "");
+  const gemini = base.includes("generativelanguage.googleapis.com");
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
     body: JSON.stringify({
-      model: Deno.env.get("AI_MODEL") ?? "gpt-4.1",
-      max_tokens: req.maxTokens ?? 2000,
+      model: Deno.env.get("AI_MODEL") ?? (gemini ? "gemini-flash-latest" : "gpt-4.1"),
+      // Gemini models reason before answering and that counts towards the
+      // token budget, so keep reasoning low and allow more room.
+      max_tokens: (req.maxTokens ?? 2000) * (gemini ? 3 : 1),
+      ...(gemini ? { reasoning_effort: "low" } : {}),
       response_format: { type: "json_object" },
       messages: [{ role: "system", content: req.system }, { role: "user", content: req.user }],
     }),
