@@ -82,6 +82,8 @@ jobs:
         run: |
           supabase functions deploy ai-tutor --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
           supabase functions deploy delete-account --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
+          supabase functions deploy admin-users --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
+          supabase functions deploy account-help --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes --no-verify-jwt
 
       - name: Smoke test (function reachable, Gemini key and model work)
         if: steps.check.outputs.ready == 'true'

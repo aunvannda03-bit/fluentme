@@ -28,7 +28,8 @@ const as = (uid) => `reset role; select set_config('request.jwt.claim.sub', '${u
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
   create schema auth;
-  create table auth.users (id uuid primary key default gen_random_uuid(), raw_user_meta_data jsonb default '{}');
+  create table auth.users (id uuid primary key default gen_random_uuid(), email varchar(255), raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}', created_at timestamptz default now(), last_sign_in_at timestamptz);
+  create table auth.identities (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade, provider text, identity_data jsonb);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth, public to anon, authenticated, service_role;
@@ -45,8 +46,9 @@ for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
 
 const A = '11111111-1111-1111-1111-111111111111';
 const B = '22222222-2222-2222-2222-222222222222';
-await db.exec(`insert into auth.users (id, raw_user_meta_data) values
-  ('${A}', '{"display_name":"Alice"}'), ('${B}', '{}');`);
+await db.exec(`insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values
+  ('${A}', 'alice@example.com', '{"display_name":"Alice"}', '{"provider":"email"}'),
+  ('${B}', 'bob@example.com', '{"full_name":"Bob Google"}', '{"provider":"google"}');`);
 
 console.log('Signup trigger');
 await expectVal('profile created with display name', `select display_name from profiles where id='${A}'`, 'Alice');
@@ -118,9 +120,42 @@ await expectErr('learner cannot call quota function', `select public.consume_ai_
 await expectVal('learner sees own usage only', `select count(*) from ai_usage`, 1);
 await expectErr('learner cannot edit usage', `update ai_usage set requests = 0`, /permission denied/);
 
+console.log('Admin and accounts');
+const ADM = '33333333-3333-3333-3333-333333333333';
+await db.exec(`reset role;`);
+await expectVal('Google full_name used as display name', `select display_name from profiles where id='${B}'`, 'Bob Google');
+await expectErr('admin email cannot sign up with a password', `insert into auth.users (email, raw_app_meta_data) values ('AunVannda06@gmail.com', '{"provider":"email"}')`, /only sign in with Google/);
+await expectErr('password account cannot change its email to the admin email', `update auth.users set email='aunvannda06@gmail.com' where id='${A}'`, /only sign in with Google/);
+await expectOk('admin signs up with Google', `insert into auth.users (id, email, raw_app_meta_data) values ('${ADM}', 'aunvannda06@gmail.com', '{"provider":"google"}');
+  insert into auth.identities (user_id, provider, identity_data) values ('${ADM}', 'google', '{"email":"aunvannda06@gmail.com","email_verified":true}');`);
+await db.exec(as(B));
+await expectVal('normal learner is not admin', `select public.is_admin()`, false);
+await expectOk('learner uploads own summary', `insert into learner_summaries (user_id, display_name, en_minutes_total, streak) values ('${B}', 'Bob', 42, 3)`);
+await expectErr('learner cannot write another summary', `insert into learner_summaries (user_id) values ('${ADM}')`, /row-level security/);
+await expectErr('learner cannot list learners', `select * from public.admin_list_learners()`, /Not authorised/);
+await expectVal('learner sees no reset requests', `select count(*) from password_reset_requests`, 0);
+await db.exec(`reset role;`);
+await expectOk('reset request recorded for existing account', `select public.request_password_reset(' Bob@Example.com ')`);
+await expectOk('duplicate request within 15 min ignored', `select public.request_password_reset('bob@example.com')`);
+await expectOk('unknown email silently ignored', `select public.request_password_reset('nobody@example.com')`);
+await expectVal('one pending request stored', `select count(*) from password_reset_requests`, 1);
+await db.exec(as(ADM));
+await expectVal('Google admin is admin', `select public.is_admin()`, true);
+await expectVal('admin lists all learners', `select count(*) from public.admin_list_learners()`, 3);
+await expectVal('admin sees learner minutes', `select en_minutes_total from public.admin_list_learners() where email='bob@example.com'`, 42);
+await expectVal('admin sees reset request', `select email from password_reset_requests`, 'bob@example.com');
+await expectOk('admin closes request', `update password_reset_requests set status='done', handled_at=now()`);
+await expectErr('admin cannot change request email', `update password_reset_requests set email='x@y.z'`, /permission denied/);
+await db.exec(`reset role; update auth.identities set identity_data = '{"email":"aunvannda06@gmail.com","email_verified":false}' where user_id='${ADM}';`);
+await db.exec(as(ADM));
+await expectVal('unverified Google email is not admin', `select public.is_admin()`, false);
+await db.exec(`reset role;`);
+
 console.log('Anon + B + account deletion');
 await db.exec(`set role anon;`);
 await expectErr('anon cannot read profiles', `select * from profiles`, /permission denied/);
+await db.exec(as(B));
+await db.exec(`set role anon;`);
 await db.exec(as(B));
 await expectVal('B sees none of A plans', `select count(*) from daily_plan_items`, 0);
 await expectVal('B sees none of A completions', `select count(*) from lesson_completions`, 0);
