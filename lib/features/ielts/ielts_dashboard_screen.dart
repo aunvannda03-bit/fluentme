@@ -9,6 +9,7 @@ import '../../data/app_controller.dart';
 import '../../data/models.dart';
 import '../../data/stats.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/premium.dart';
 import '../home/home_screen.dart';
 import 'mock_test_screen.dart';
 
@@ -45,29 +46,98 @@ class IeltsDashboardScreen extends ConsumerWidget {
           ]),
         );
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('IELTS Academic Centre')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
-        AppCard(
-          gradient: const LinearGradient(colors: [Color(0xFF1FA463), Color(0xFF0F6B3D)]),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Target overall band', style: TextStyle(color: Colors.white70)),
-                Text(target.toStringAsFixed(1), style: const TextStyle(color: Colors.white, fontSize: 44, fontWeight: FontWeight.w800)),
-                Text('$practiceCount practice activities completed', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+    final estParts = [if (we != null) 'Writing ${we.toStringAsFixed(1)}', if (se != null) 'Speaking ${se.toStringAsFixed(1)}'];
+    final estProgress = [?we, ?se].isEmpty ? 0.0 : [?we, ?se].reduce((a, b) => a + b) / [?we, ?se].length / target;
+    Widget skillTile(String skill, String label, String sub, Color bg, String route) => Material(
+          color: bg.withValues(alpha: isDark(context) ? 0.22 : 0.16),
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => context.push(route),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(skillIcon(skill), color: bg, size: 34),
+                const SizedBox(height: 6),
+                Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                Text(sub, style: TextStyle(fontSize: 12.5, color: mutedText(context))),
               ]),
             ),
-            DropdownButton<double>(
-              value: target,
-              dropdownColor: AppColors.navy,
-              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
-              iconEnabledColor: Colors.white,
-              underline: const SizedBox(),
-              items: [for (final b in _bands) DropdownMenuItem(value: b, child: Text('Change to ${b.toStringAsFixed(1)}'))],
-              selectedItemBuilder: (_) => [for (final _ in _bands) const Center(child: Text('Change'))],
-              onChanged: (v) => ref.read(appProvider.notifier).updateProfile((p) => p.ieltsTarget = v ?? p.ieltsTarget),
+          ),
+        );
+
+    return PremiumPage(
+      title: 'IELTS Preparation',
+      header: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A2463).withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        ),
+        child: Column(children: [
+          Row(children: [
+            const Icon(Icons.track_changes_rounded, color: Color(0xFFFF5A5F), size: 56),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Your Target Band', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                Text(target.toStringAsFixed(1), style: const TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.w800, height: 1.05)),
+                Text(estParts.isEmpty ? 'Current estimate: complete Writing or Speaking practice' : 'Current AI estimate: ${estParts.join(' · ')}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+              ]),
             ),
+            PopupMenuButton<double>(
+              tooltip: 'Change target',
+              icon: const Icon(Icons.edit_rounded, color: Colors.white),
+              itemBuilder: (_) => [for (final b in _bands) PopupMenuItem(value: b, child: Text(b.toStringAsFixed(1)))],
+              onSelected: (v) => ref.read(appProvider.notifier).updateProfile((p) => p.ieltsTarget = v),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              height: 10,
+              child: Stack(children: [
+                const DecoratedBox(decoration: BoxDecoration(color: Colors.white24), child: SizedBox.expand()),
+                FractionallySizedBox(
+                  widthFactor: estProgress.clamp(0.0, 1.0),
+                  child: const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF34C46E), Color(0xFFF5C518)]))),
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text('$practiceCount practice activities · AI estimates are not official IELTS scores',
+              style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+        ]),
+      ),
+      children: [
+        const Text('Four Skills', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.45,
+          children: [
+            skillTile('listening', 'Listening', 'Practice', AppColors.listening, '/practice/en-listening'),
+            skillTile('reading', 'Reading', 'Practice', AppColors.english, '/practice/en-reading'),
+            skillTile('writing', 'Writing', 'Task 1 and Task 2', AppColors.writing, '/ielts/writing'),
+            skillTile('speaking', 'Speaking', 'Parts 1–3 simulator', AppColors.amber, '/ielts/speaking'),
+          ],
+        ),
+        const SectionTitle('IELTS Tools'),
+        AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Column(children: [
+            AreaRow(icon: Icons.assignment_rounded, color: AppColors.chinese, title: 'Full Mock Examination', subtitle: 'All four skills in one sitting', onTap: () => context.push('/ielts/mock')),
+            AreaRow(icon: Icons.record_voice_over_rounded, color: AppColors.blue, title: 'IELTS Academic Examiner', subtitle: 'Speaking practice with an AI examiner', onTap: () => context.push('/fluency?topic=ielts')),
+            AreaRow(icon: Icons.public_rounded, color: AppColors.listening, title: 'International affairs themes', subtitle: 'Research Lab reading and policy writing', onTap: () => context.push('/diplomacy/lab')),
+            AreaRow(icon: Icons.rule_rounded, color: AppColors.writing, title: 'Grammar from your mistakes', onTap: () => context.push('/practice/en-grammar')),
           ]),
         ),
         const SectionTitle('Current estimates'),
@@ -84,18 +154,6 @@ class IeltsDashboardScreen extends ConsumerWidget {
             estimate('speaking', se?.toStringAsFixed(1) ?? '—', ScoreSource.aiEstimate, 'Average of your last 3 sessions; pronunciation not assessed'),
             const Divider(),
             Text('FluentMe is not an official IELTS test centre. AI estimates are guidance only.', style: TextStyle(fontSize: 12.5, color: mutedText(context))),
-          ]),
-        ),
-        const SectionTitle('Practise'),
-        AppCard(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          child: Column(children: [
-            AreaRow(icon: Icons.assignment_rounded, color: AppColors.chinese, title: 'Mock test', subtitle: 'All four skills in one sitting', onTap: () => context.push('/ielts/mock')),
-            AreaRow(icon: skillIcon('listening'), color: skillColor('listening'), title: 'Listening', onTap: () => context.push('/practice/en-listening')),
-            AreaRow(icon: skillIcon('reading'), color: skillColor('reading'), title: 'Reading', onTap: () => context.push('/practice/en-reading')),
-            AreaRow(icon: skillIcon('writing'), color: skillColor('writing'), title: 'Writing Task 1', onTap: () => context.push('/ielts/writing?mode=task1')),
-            AreaRow(icon: skillIcon('writing'), color: skillColor('writing'), title: 'Writing Task 2', onTap: () => context.push('/ielts/writing?mode=task2')),
-            AreaRow(icon: skillIcon('speaking'), color: skillColor('speaking'), title: 'Speaking Parts 1–3', onTap: () => context.push('/ielts/speaking')),
           ]),
         ),
         if (mock != null) ...[
@@ -127,7 +185,7 @@ class IeltsDashboardScreen extends ConsumerWidget {
             OutlinedButton.icon(onPressed: () => _addOfficial(context, ref), icon: const Icon(Icons.add), label: const Text('Add an official result')),
           ]),
         ),
-      ]),
+      ],
     );
   }
 

@@ -249,9 +249,14 @@ class _PracticeViewState extends ConsumerState<PracticeView> {
       _playing = true;
     });
     final p = ref.read(appProvider).data.profile;
-    await _tts.speakDialogue([for (final l in widget.set.lines) (l.speaker, l.text)], widget.set.lang,
+    final ok = await _tts.speakDialogue([for (final l in widget.set.lines) (l.speaker, l.text)], widget.set.lang,
         rate: widget.set.lang == Lang.zh ? min(p.speechRate, 0.9) : p.speechRate, accent: widget.accent ?? p.accent, cancelled: () => _disposed);
-    if (mounted) setState(() => _playing = false);
+    if (!mounted) return;
+    setState(() {
+      _playing = false;
+      if (!ok) _playsLeft++;
+    });
+    if (!ok) showVoiceHelp(context, widget.set.lang);
   }
 
   void _check() {

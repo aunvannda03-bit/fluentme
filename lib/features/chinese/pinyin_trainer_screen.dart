@@ -58,7 +58,10 @@ class _PinyinTrainerScreenState extends ConsumerState<PinyinTrainerScreen> {
   }
 
   double get _rate => ref.read(appProvider).data.profile.speechRate;
-  void _say(String t) => _tts.speak(t, Lang.zh, rate: min(_rate, 0.9));
+  Future<void> _say(String t) async {
+    final ok = await _tts.speak(t, Lang.zh, rate: min(_rate, 0.9));
+    if (!ok && mounted) showVoiceHelp(context, Lang.zh);
+  }
 
   Future<void> _toggleRecord() async {
     if (_recording) {
@@ -83,7 +86,7 @@ class _PinyinTrainerScreenState extends ConsumerState<PinyinTrainerScreen> {
 
   Future<void> _compare() async {
     final w = chineseWords[_word];
-    await _tts.speak(w.word, Lang.zh, rate: min(_rate, 0.9));
+    await _say(w.word);
     await Future<void>.delayed(const Duration(milliseconds: 400));
     await _rec.playLast();
   }

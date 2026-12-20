@@ -8,20 +8,24 @@ import '../../core/theme/app_colors.dart';
 import '../../data/app_controller.dart';
 import '../../data/content/fluency_content.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/premium.dart';
 
 const _draftKey = 'fluency.config';
 
-/// English Fluency: choose a topic, then level, practice mode, teacher style,
-/// accent and session length.
+/// English Fluency: choose a topic from the grid, then level, practice mode,
+/// teacher style, accent and session length.
 class FluencySetupScreen extends ConsumerStatefulWidget {
-  const FluencySetupScreen({super.key});
+  const FluencySetupScreen({super.key, this.initialTopic});
+  final String? initialTopic;
   @override
   ConsumerState<FluencySetupScreen> createState() => _FluencySetupScreenState();
 }
 
 class _FluencySetupScreenState extends ConsumerState<FluencySetupScreen> {
-  FluencyConfig? _cfg;
+  late FluencyConfig _cfg;
   bool _choosingTopic = true;
+  String _filter = 'all';
+  bool _voice = false;
 
   @override
   void initState() {
@@ -31,75 +35,99 @@ class _FluencySetupScreenState extends ConsumerState<FluencySetupScreen> {
     try {
       saved = FluencyConfig.fromJson(jsonDecode(d.drafts[_draftKey] ?? 'null'));
     } catch (_) {}
-    _cfg = saved ?? FluencyConfig(topicId: 'general', accent: d.profile.accent);
+    _cfg = (saved ?? FluencyConfig(topicId: 'general', accent: d.profile.accent)).copyWith(topicId: widget.initialTopic);
+    _voice = d.drafts['fluency.voice'] == '1';
+    if (widget.initialTopic != null) _choosingTopic = false;
   }
 
-  void _pickTopic(FluencyTopic t) => setState(() {
-        _cfg = _cfg!.copyWith(topicId: t.id, mode: t.id == 'general' ? FluencyMode.conversation : _cfg!.mode);
-        _choosingTopic = false;
-      });
+  void _next() {
+    final t = _cfg.topic;
+    if (t.route != null) {
+      context.push(t.route!);
+      return;
+    }
+    setState(() {
+      if (t.id == 'general' && _cfg.mode == FluencyMode.roleplay) _cfg = _cfg.copyWith(mode: FluencyMode.conversation);
+      _choosingTopic = false;
+    });
+  }
 
   void _start() {
-    final cfg = _cfg!;
-    ref.read(appProvider.notifier).setDraft(_draftKey, jsonEncode(cfg.toJson()));
-    context.push('/fluency/session', extra: cfg);
+    final ctrl = ref.read(appProvider.notifier);
+    ctrl.setDraft(_draftKey, jsonEncode(_cfg.copyWith().toJson()..remove('scenario')));
+    ctrl.setDraft('fluency.voice', _voice ? '1' : null);
+    final talk = _cfg.mode == FluencyMode.conversation || _cfg.mode == FluencyMode.roleplay;
+    context.push(talk && _voice ? '/voice' : '/fluency/session', extra: _cfg);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: _choosingTopic,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _choosingTopic = true);
-      },
-      child: Scaffold(
-        appBar: AppBar(title: Text(_choosingTopic ? 'English Fluency' : _cfg!.topic.title)),
-        body: _choosingTopic ? _topics() : _options(),
-      ),
+  Widget build(BuildContext context) => PopScope(
+        canPop: _choosingTopic || widget.initialTopic != null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) setState(() => _choosingTopic = true);
+        },
+        child: _choosingTopic ? _topics() : _options(),
+      );
+
+  Widget _topics() {
+    final items = [for (final t in fluencyTopics) if (_filter == 'all' || t.category == _filter) t];
+    final selected = _cfg.topic;
+    return PremiumPage(
+      title: 'English Fluency',
+      subtitle: 'Select a topic to practise English',
+      bottom: GradientButton(label: selected.route != null ? 'Open ${selected.title}' : 'Start Learning', onPressed: _next),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
+      children: [
+        SizedBox(
+          height: 44,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final (id, label) in fluencyFilters)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(label),
+                  selected: _filter == id,
+                  showCheckmark: false,
+                  selectedColor: const Color(0xFF2F7BFF),
+                  labelStyle: TextStyle(color: _filter == id ? Colors.white : null, fontWeight: FontWeight.w700),
+                  shape: const StadiumBorder(),
+                  onSelected: (_) => setState(() => _filter = id),
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 0.98,
+          children: [
+            for (final t in items)
+              PictureTile(
+                icon: t.icon,
+                color: t.color,
+                label: t.short ?? t.title,
+                selected: t.id == selected.id,
+                onTap: () => setState(() => _cfg = _cfg.copyWith(topicId: t.id)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(selected.blurb, textAlign: TextAlign.center, style: TextStyle(color: mutedText(context), fontSize: 13)),
+      ],
     );
   }
 
-  Widget _topics() => ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-        Text('Choose a topic', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: mutedText(context))),
-        const SizedBox(height: 4),
-        const Text('ជ្រើសរើសប្រធានបទ', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 12),
-        for (final t in fluencyTopics)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: AppCard(
-              onTap: () => _pickTopic(t),
-              padding: const EdgeInsets.all(14),
-              child: Row(children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(color: t.color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14)),
-                  child: Icon(t.icon, color: t.color),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(t.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(t.khmer, style: TextStyle(fontSize: 13, color: mutedText(context), height: 1.35)),
-                  ]),
-                ),
-                if (_cfg?.topicId == t.id) const Icon(Icons.history_rounded, size: 18, color: AppColors.blue),
-                const Icon(Icons.chevron_right_rounded),
-              ]),
-            ),
-          ),
-      ]);
-
   Widget _options() {
-    final cfg = _cfg!;
+    final cfg = _cfg;
     final t = cfg.topic;
-    Widget group(String title, String khmer, Widget child) => Padding(
+    Widget group(String title, Widget child) => Padding(
           padding: const EdgeInsets.only(top: 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            Text(khmer, style: TextStyle(fontSize: 12.5, color: mutedText(context))),
             const SizedBox(height: 8),
             child,
           ]),
@@ -114,45 +142,47 @@ class _FluencySetupScreenState extends ConsumerState<FluencySetupScreen> {
               onSelected: (_) => setState(() => onSelect(v)),
             ),
         ]);
+    final talk = cfg.mode == FluencyMode.conversation || cfg.mode == FluencyMode.roleplay;
 
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: [
-      AppCard(
-        gradient: LinearGradient(colors: [t.color, Color.lerp(t.color, AppColors.navy, 0.5)!], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        child: Row(children: [
-          Icon(t.icon, color: Colors.white, size: 36),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(t.title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-              Text(t.khmer, style: const TextStyle(color: Colors.white70, fontSize: 13)),
-              const SizedBox(height: 6),
-              Text('Role-play partner: ${t.role}', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
-            ]),
+    return PremiumPage(
+      title: t.title,
+      subtitle: t.blurb,
+      back: true,
+      bottom: GradientButton(label: 'Start ${cfg.mode.label}', icon: Icons.play_arrow_rounded, onPressed: _start),
+      header: t.role.isEmpty
+          ? null
+          : Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20)),
+                child: Text('Role-play partner: ${t.role}', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ),
+            ),
+      children: [
+        group('Level', chips<String>(const [('beginner', 'Beginner'), ('intermediate', 'Intermediate'), ('advanced', 'Advanced')], cfg.level, (v) => _cfg = cfg.copyWith(level: v))),
+        group('Practice mode',
+            chips<FluencyMode>([for (final m in FluencyMode.values) (m, m.label)], cfg.mode, (v) => _cfg = cfg.copyWith(mode: v), icon: (m) => m.icon)),
+        group('AI teacher',
+            chips<String>(const [('friendly', 'Friendly'), ('professional', 'Professional'), ('ielts', 'Strict IELTS Coach')], cfg.teacher, (v) => _cfg = cfg.copyWith(teacher: v))),
+        group('Accent', chips<String>(const [('en-GB', '🇬🇧 British English'), ('en-US', '🇺🇸 American English')], cfg.accent, (v) => _cfg = cfg.copyWith(accent: v))),
+        group('Practice time', chips<int>(const [(5, '5 min'), (10, '10 min'), (15, '15 min'), (30, '30 min')], cfg.minutes, (v) => _cfg = cfg.copyWith(minutes: v))),
+        if (talk)
+          group(
+            'How to talk',
+            chips<bool>(const [(false, 'Chat (type or speak)'), (true, 'Voice coach (hands-free)')], _voice, (v) => _voice = v,
+                icon: (v) => v ? Icons.graphic_eq_rounded : Icons.chat_bubble_rounded),
           ),
-          TextButton(
-            onPressed: () => setState(() => _choosingTopic = true),
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
-            child: const Text('Change'),
-          ),
-        ]),
-      ),
-      group('1. Level', 'កម្រិត', chips<String>(const [('beginner', 'Beginner'), ('intermediate', 'Intermediate'), ('advanced', 'Advanced')], cfg.level, (v) => _cfg = cfg.copyWith(level: v))),
-      group('2. Practice mode', 'របៀបហាត់',
-          chips<FluencyMode>([for (final m in FluencyMode.values) (m, m.label)], cfg.mode, (v) => _cfg = cfg.copyWith(mode: v), icon: (m) => m.icon)),
-      group('3. AI Teacher', 'គ្រូ AI',
-          chips<String>(const [('friendly', 'Friendly'), ('professional', 'Professional'), ('ielts', 'Strict IELTS Coach')], cfg.teacher, (v) => _cfg = cfg.copyWith(teacher: v))),
-      group('4. Accent', 'សំនៀង', chips<String>(const [('en-GB', '🇬🇧 British English'), ('en-US', '🇺🇸 American English')], cfg.accent, (v) => _cfg = cfg.copyWith(accent: v))),
-      group('5. Practice time', 'រយៈពេលហាត់', chips<int>(const [(5, '5 min'), (10, '10 min'), (15, '15 min'), (30, '30 min')], cfg.minutes, (v) => _cfg = cfg.copyWith(minutes: v))),
-      const SizedBox(height: 24),
-      FilledButton.icon(onPressed: _start, icon: const Icon(Icons.play_arrow_rounded), label: Text('Start ${cfg.mode.label}')),
-      const SizedBox(height: 8),
-      Text(
-        cfg.mode == FluencyMode.roleplay
-            ? 'The AI plays: ${t.role}. It stays in character and still corrects your mistakes.'
-            : 'Your AI teacher adapts to ${t.title.toLowerCase()} and your level.',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12.5, color: mutedText(context)),
-      ),
-    ]);
+        const SizedBox(height: 16),
+        Text(
+          cfg.mode == FluencyMode.roleplay
+              ? 'The AI plays: ${t.role}. It stays in character and still corrects your mistakes.'
+              : 'Your AI teacher adapts to ${t.title} and your level.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12.5, color: mutedText(context)),
+        ),
+        const SizedBox(height: 4),
+        TextButton(onPressed: () => setState(() => _choosingTopic = true), child: const Text('Change topic', style: TextStyle(color: AppColors.blue))),
+      ],
+    );
   }
 }

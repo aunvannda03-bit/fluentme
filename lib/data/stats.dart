@@ -27,14 +27,42 @@ const planTemplate = [
   PlanItem('zh-reading', Lang.zh, 'reading', 5, 'Reading and writing', 'Beginner text and characters', '/practice/zh-reading'),
 ];
 
+/// Diplomacy and international-affairs activities that can replace some
+/// IELTS items in the English half of the plan.
+const dipPlanItems = [
+  PlanItem('en-dip-speaking', Lang.en, 'speaking', 8, 'Diplomatic speaking', 'Negotiation and speaking simulator', '/diplomacy/simulator'),
+  PlanItem('en-dip-vocab', Lang.en, 'vocabulary', 7, 'Technical vocabulary', 'Diplomacy, UN and trade terms', '/diplomacy/vocab'),
+  PlanItem('en-dip-lab', Lang.en, 'reading', 7, 'Research Lab', 'Read and analyse an international issue', '/diplomacy/lab'),
+  PlanItem('en-dip-writing', Lang.en, 'writing', 8, 'Policy writing', 'Brief, statement or formal letter', '/diplomacy/writing'),
+];
+
+/// English focus for the daily plan: 'ielts', 'balanced' or 'diplomacy'.
+const planFocusLabels = {
+  'ielts': 'IELTS Academic',
+  'balanced': 'Balanced: IELTS + Diplomacy',
+  'diplomacy': 'Diplomacy & International Affairs',
+};
+
+List<PlanItem> planItemsFor(String focus) {
+  PlanItem en(String k) => [...planTemplate, ...dipPlanItems].firstWhere((i) => i.key == k);
+  final english = switch (focus) {
+    'diplomacy' => [en('en-dip-speaking'), en('en-dip-vocab'), en('en-dip-lab'), en('en-dip-writing')],
+    'balanced' => [en('en-speaking'), en('en-dip-vocab'), en('en-listening'), en('en-dip-writing')],
+    _ => [for (final i in planTemplate) if (i.lang == Lang.en) i],
+  };
+  return [...english, for (final i in planTemplate) if (i.lang == Lang.zh) i];
+}
+
 class Stats {
   Stats(this.d);
   final AppData d;
 
+  String get focus => d.drafts['plan.focus'] ?? 'ielts';
+
   List<(PlanItem, int)> plan() {
     final p = d.profile;
     return [
-      for (final i in planTemplate)
+      for (final i in planItemsFor(focus))
         if ((i.lang == Lang.en ? p.enMinutes : p.zhMinutes) > 0)
           (i, (i.baseMinutes * (i.lang == Lang.en ? p.enMinutes : p.zhMinutes) / 30).round().clamp(1, 120)),
     ];

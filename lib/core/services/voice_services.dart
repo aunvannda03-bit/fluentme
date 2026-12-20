@@ -27,50 +27,92 @@ final recorderProvider = Provider<VoiceRecorder>((ref) {
 class TtsService {
   final FlutterTts _tts = FlutterTts();
   bool _ready = false;
+  List<String> _engines = const [];
+  String? _engine;
+  static const _google = 'com.google.android.tts';
 
   Future<void> _init() async {
     if (_ready) return;
     try {
       await _tts.awaitSpeakCompletion(true);
     } catch (_) {}
+    if (Platform.isAndroid) {
+      try {
+        final e = await _tts.getEngines;
+        if (e is List) _engines = [for (final x in e) '$x'];
+        final d = await _tts.getDefaultEngine;
+        if (d is String) _engine = d;
+      } catch (_) {}
+    }
     _ready = true;
+  }
+
+  static List<String> _codes(Lang lang, String accent) => lang == Lang.en
+      ? (accent == 'en-US' ? const ['en-US', 'en-GB'] : const ['en-GB', 'en-US'])
+      : const ['zh-CN', 'cmn-CN', 'zh-Hans-CN', 'zh'];
+
+  static bool _ok(Object? r) => r == true || r == 1 || r == '1';
+
+  /// Sets the first available voice for [lang]. Many phones (for example
+  /// Samsung) use a default engine without Mandarin, so this switches to
+  /// Google's speech engine when it is installed and has the language.
+  Future<bool> _setLanguage(Lang lang, String accent) async {
+    Future<bool> tryCodes() async {
+      for (final c in _codes(lang, accent)) {
+        try {
+          if (_ok(await _tts.isLanguageAvailable(c)) && _ok(await _tts.setLanguage(c))) return true;
+        } catch (_) {}
+      }
+      return false;
+    }
+
+    if (await tryCodes()) return true;
+    if (_engines.contains(_google) && _engine != _google) {
+      try {
+        await _tts.setEngine(_google);
+        _engine = _google;
+        // The engine needs a moment to bind before it reports languages.
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        if (await tryCodes()) return true;
+      } catch (_) {}
+    }
+    return false;
   }
 
   /// Whether the device has a voice for this language.
   Future<bool> available(Lang lang) async {
+    await _init();
+    return _setLanguage(lang, 'en-GB');
+  }
+
+  /// Speaks [text]. Returns false when no voice for the language is installed.
+  Future<bool> speak(String text, Lang lang, {double rate = 1.0, String accent = 'en-GB'}) async {
+    if (text.trim().isEmpty) return true;
     try {
-      final r = await _tts.isLanguageAvailable(lang == Lang.en ? 'en-GB' : 'zh-CN');
-      return r == true || r == 1;
+      await _init();
+      await _tts.stop();
+      if (!await _setLanguage(lang, accent)) return false;
+      // flutter_tts on Android uses 0.0–1.0 where 0.5 is normal speed.
+      final base = lang == Lang.zh ? 0.42 : 0.48;
+      await _tts.setSpeechRate((base * rate).clamp(0.2, 0.9));
+      await _tts.speak(text);
+      return true;
     } catch (_) {
       return false;
     }
   }
 
-  Future<void> speak(String text, Lang lang, {double rate = 1.0, String accent = 'en-GB'}) async {
-    if (text.trim().isEmpty) return;
-    try {
-      await _init();
-      await _tts.stop();
-      await _tts.setLanguage(lang == Lang.en ? (accent == 'en-US' ? 'en-US' : 'en-GB') : 'zh-CN');
-      // flutter_tts on Android uses 0.0–1.0 where 0.5 is normal speed.
-      final base = lang == Lang.zh ? 0.42 : 0.48;
-      await _tts.setSpeechRate((base * rate).clamp(0.2, 0.9));
-      await _tts.speak(text);
-    } catch (_) {
-      // No voice installed or engine error: the text stays on screen.
-    }
-  }
-
   /// Reads a dialogue line by line, using a different pitch for speaker B so
   /// the two voices are easy to tell apart.
-  Future<void> speakDialogue(List<(String speaker, String text)> lines, Lang lang,
+  Future<bool> speakDialogue(List<(String speaker, String text)> lines, Lang lang,
       {double rate = 1.0, String accent = 'en-GB', bool Function()? cancelled}) async {
     try {
       for (final (speaker, text) in lines) {
-        if (cancelled?.call() ?? false) return;
+        if (cancelled?.call() ?? false) return true;
         await _tts.setPitch(speaker == 'B' ? 1.25 : 0.92);
-        await speak(text, lang, rate: rate, accent: accent);
+        if (!await speak(text, lang, rate: rate, accent: accent)) return false;
       }
+      return true;
     } finally {
       try {
         await _tts.setPitch(1.0);

@@ -20,7 +20,11 @@ enum AiTask {
   generateTask2('generate_task2'),
   topicVocab('topic_vocab'),
   pronunciationSentences('pronunciation_sentences'),
-  defineWord('define_word');
+  defineWord('define_word'),
+  sessionFeedback('session_feedback'),
+  researchArticle('research_article'),
+  assessBrief('assess_brief'),
+  termPractice('term_practice');
 
   const AiTask(this.id);
   final String id;

@@ -12,36 +12,27 @@ class AboutScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+        backgroundColor: isDark(context) ? null : Colors.white,
+        appBar: AppBar(backgroundColor: isDark(context) ? null : Colors.white, surfaceTintColor: Colors.transparent, title: const Text('About Us')),
         body: ListView(padding: EdgeInsets.zero, children: [
-          SizedBox(
-            height: 300,
-            child: Scene(
-              SceneKind.globe,
-              child: SafeArea(
-                child: Column(children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white)),
-                  ),
-                  const LogoMark(size: 76, withBackground: false),
-                  const Wordmark(size: 34, light: true),
-                  const SizedBox(height: 6),
-                  const Text('Learn languages. Build fluency. Achieve your goals.', style: TextStyle(color: Colors.white70)),
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20)),
-                    child: const Text('Version $appVersionLabel', style: TextStyle(color: Colors.white, fontSize: 12.5)),
-                  ),
-                ]),
-              ),
+          Column(children: [
+            const SizedBox(height: 8),
+            const LogoMark(size: 84),
+            const SizedBox(height: 10),
+            const Wordmark(size: 34),
+            const SizedBox(height: 6),
+            Text('Learn languages. Build fluency. Achieve your goals.', style: TextStyle(color: mutedText(context))),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(color: AppColors.blue.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(20)),
+              child: const Text('Version $appVersionLabel', style: TextStyle(color: AppColors.blue, fontSize: 12.5, fontWeight: FontWeight.w600)),
             ),
-          ),
+            const SizedBox(height: 6),
+          ]),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('About Us', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
               Text(
                 'FluentMe helps learners build real fluency in two languages every day: British English with IELTS Academic preparation, '
                 'and Mandarin Chinese from the very first lesson to the HSK 3.0 pathway. Short daily plans, friendly AI teachers and honest feedback '

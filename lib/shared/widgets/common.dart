@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/services/voice_services.dart';
@@ -18,6 +19,38 @@ void showMessage(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
+}
+
+/// Explains how to install a missing text-to-speech voice.
+void showVoiceHelp(BuildContext context, Lang lang) {
+  final name = lang == Lang.zh ? 'Chinese (Mandarin)' : 'English (United Kingdom)';
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('No $name voice on this phone', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text(
+            'FluentMe uses your phone\'s text-to-speech voices. To hear $name:\n'
+            '1. Install or update "Speech Recognition and Synthesis from Google".\n'
+            '2. Open Settings → search "Text-to-speech" → set Preferred engine to Google.\n'
+            '3. Tap the gear next to Google → Install voice data → $name.\n'
+            'Then come back and tap the speaker again.',
+            style: TextStyle(color: mutedText(context), height: 1.5),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: () => launchUrl(Uri.parse('https://play.google.com/store/apps/details?id=com.google.android.tts'), mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.download_rounded),
+            label: const Text('Get Google speech engine'),
+          ),
+        ]),
+      ),
+    ),
+  );
 }
 
 class AppCard extends StatelessWidget {
@@ -228,7 +261,10 @@ class SpeakButton extends ConsumerWidget {
         style: filled ? IconButton.styleFrom(backgroundColor: AppColors.blue, foregroundColor: Colors.white) : null,
         padding: EdgeInsets.zero,
         tooltip: 'Play audio',
-        onPressed: () => ref.read(ttsProvider).speak(text, lang, rate: rate, accent: accent ?? profileAccent),
+        onPressed: () async {
+          final ok = await ref.read(ttsProvider).speak(text, lang, rate: rate, accent: accent ?? profileAccent);
+          if (!ok && context.mounted) showVoiceHelp(context, lang);
+        },
         icon: Icon(Icons.volume_up_rounded, size: size * 0.5),
       ),
     );

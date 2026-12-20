@@ -11,7 +11,8 @@ import '../../data/models.dart';
 import '../../data/stats.dart';
 import '../../shared/widgets/art.dart';
 import '../../shared/widgets/common.dart';
-import '../onboarding/choose_academy_screen.dart';
+import '../../core/services/account.dart';
+import '../../shared/widgets/premium.dart';
 
 IconData skillIcon(String skill) => switch (skill) {
       'speaking' => Icons.mic_rounded,
@@ -51,154 +52,194 @@ class HomeScreen extends ConsumerWidget {
     final dayIndex = now.difference(DateTime(2024)).inDays;
     final ew = englishWords[dayIndex % englishWords.length];
     final zw = chineseWords[dayIndex % chineseWords.length];
-    int planned(String key) => plan.where((e) => e.$1.key == key).map((e) => e.$2).firstOrNull ?? 0;
     final days = [for (var i = 6; i >= 0; i--) now.subtract(Duration(days: i))];
+
+    final user = ref.watch(authUserProvider).value;
+    final avatarUrl = user?.userMetadata?['avatar_url'] as String?;
+    final enPct = st.minutesToday(Lang.en) / (p.enMinutes == 0 ? 1 : p.enMinutes);
+    final zhPct = st.minutesToday(Lang.zh) / (p.zhMinutes == 0 ? 1 : p.zhMinutes);
+    final weekPct = st.lastDays(7).fold(0, (a, b) => a + b) / ((p.dailyGoal == 0 ? 1 : p.dailyGoal) * 7);
+    final dark = isDark(context);
 
     return Scaffold(
       drawer: const _HomeDrawer(),
-      body: SafeArea(
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-          Row(children: [
-            Builder(builder: (c) => IconButton(tooltip: 'Menu', onPressed: () => Scaffold.of(c).openDrawer(), icon: const Icon(Icons.menu_rounded))),
-            const Expanded(child: Center(child: Wordmark(size: 26))),
-            IconButton(
-              tooltip: "Today's plan",
-              onPressed: () => _showPlan(context, plan, done),
-              icon: const Icon(Icons.notifications_none_rounded),
-            ),
-          ]),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${greeting(now)},\n${p.name.isEmpty ? 'Learner' : p.name}!',
-                    style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1.15)),
-                const SizedBox(height: 4),
-                Text("Ready for today's practice? · ${longDate(now)}", style: TextStyle(color: mutedText(context))),
-              ]),
-            ),
-            CircleAvatar(
-              radius: 30,
-              backgroundColor: AppColors.blue.withValues(alpha: 0.15),
-              child: Text(
-                p.name.isEmpty ? '🙂' : p.name.characters.first.toUpperCase(),
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.blue),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          AppCard(
-            gradient: const LinearGradient(colors: [AppColors.navyLight, AppColors.navy], begin: Alignment.topLeft, end: Alignment.bottomRight),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Icon(Icons.local_fire_department_rounded, color: AppColors.amber, size: 40),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Daily Learning Goal', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
-                    Text('${p.dailyGoal} minutes', style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
+      backgroundColor: dark ? null : Premium.sheet,
+      body: ListView(padding: EdgeInsets.zero, children: [
+        PremiumBackdrop(
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 44),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Builder(builder: (c) => IconButton(tooltip: 'Menu', onPressed: () => Scaffold.of(c).openDrawer(), icon: const Icon(Icons.menu_rounded, color: Colors.white))),
+                  const Expanded(child: Center(child: Row(mainAxisSize: MainAxisSize.min, children: [LogoMark(size: 30, withBackground: false), SizedBox(width: 6), Wordmark(size: 24, light: true)]))),
+                  IconButton(
+                    tooltip: "Today's plan",
+                    onPressed: () => _showPlan(context, plan, done),
+                    icon: Badge(isLabelVisible: next != null, backgroundColor: AppColors.chinese, smallSize: 8, child: const Icon(Icons.notifications_none_rounded, color: Colors.white)),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(2.5),
+                      decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+                      child: CircleAvatar(
+                        radius: 30,
+                        backgroundColor: const Color(0xFFDCE8FF),
+                        foregroundImage: avatarUrl != null && avatarUrl.startsWith('https://') ? NetworkImage(avatarUrl) : null,
+                        child: Text(p.name.isEmpty ? '🙂' : p.name.characters.first.toUpperCase(),
+                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${greeting(now)}${p.name.isEmpty ? '' : ', ${p.name.split(' ').first}'}!',
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 2),
+                        Text("Let's achieve your goals today.", style: TextStyle(color: Colors.white.withValues(alpha: 0.85))),
+                      ]),
+                    ),
                   ]),
                 ),
-                Column(children: [
-                  Text('${st.streak()}', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-                  const Text('day streak', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                ]),
+                const SizedBox(height: 16),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0A2463).withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                  ),
+                  child: Column(children: [
+                    Row(children: [
+                      const Icon(Icons.local_fire_department_rounded, color: AppColors.amber, size: 40),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Text('Daily Learning Goal', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                          Text('${p.dailyGoal} minutes', style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
+                        ]),
+                      ),
+                      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        Text('$mins min', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                        const Text('completed', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      ]),
+                    ]),
+                    const SizedBox(height: 12),
+                    LinearBar(value: mins / (p.dailyGoal == 0 ? 1 : p.dailyGoal), color: const Color(0xFF34C46E), height: 10, background: Colors.white24),
+                    const SizedBox(height: 8),
+                    Text(
+                      mins >= p.dailyGoal ? 'Goal reached. Brilliant work!' : (mins == 0 ? "Let's start with your first activity." : 'Keep going!'),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+        Transform.translate(
+          offset: const Offset(0, -26),
+          child: Container(
+            decoration: BoxDecoration(
+              color: dark ? AppColors.bgDark : Premium.sheet,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: _AcademyTile(english: true, sub: 'IELTS ${p.ieltsTarget.toStringAsFixed(1)} Target', onTap: () => context.push('/english'))),
+                const SizedBox(width: 12),
+                Expanded(child: _AcademyTile(english: false, sub: 'HSK 3.0 · Level ${d.hsk.target}', onTap: () => context.push('/chinese'))),
               ]),
               const SizedBox(height: 14),
-              LinearBar(value: mins / (p.dailyGoal == 0 ? 1 : p.dailyGoal), color: AppColors.english, height: 10, background: Colors.white24),
-              const SizedBox(height: 8),
-              Center(
-                child: Text('$mins / ${p.dailyGoal} min completed · ${done.length} of ${plan.length} plan items',
-                    style: const TextStyle(color: Colors.white, fontSize: 13)),
+              if (next != null)
+                AppCard(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                  child: Row(children: [
+                    const Icon(Icons.star_rounded, color: AppColors.amber, size: 32),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text("Today's Recommendation", style: TextStyle(fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 2),
+                        Text('${next.$1.lang.label} · ${next.$1.label}: ${next.$1.subtitle} (${next.$2} min)',
+                            maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: mutedText(context), fontSize: 13)),
+                      ]),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      style: FilledButton.styleFrom(minimumSize: const Size(64, 40), padding: const EdgeInsets.symmetric(horizontal: 18)),
+                      onPressed: () => context.push(next.$1.route),
+                      child: const Text('Start'),
+                    ),
+                  ]),
+                )
+              else
+                AppCard(
+                  color: AppColors.english.withValues(alpha: 0.12),
+                  child: const Row(children: [
+                    Icon(Icons.emoji_events_rounded, color: AppColors.english),
+                    SizedBox(width: 10),
+                    Expanded(child: Text("Today's plan is complete. Extra practice still counts towards your minutes.")),
+                  ]),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(2, 20, 2, 10),
+                child: Row(children: [
+                  const Expanded(child: Text('Your Progress', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                  TextButton(onPressed: () => context.go('/progress'), child: const Text('View all ›')),
+                ]),
+              ),
+              AppCard(
+                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+                  _Ring(enPct, 'English today', const Color(0xFF2F7BFF)),
+                  _Ring(zhPct, 'Chinese today', AppColors.amber),
+                  _Ring(weekPct, 'This week', const Color(0xFFC03AD8)),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              AppCard(
+                gradient: Premium.gradient,
+                onTap: () => context.push('/diplomacy'),
+                child: Row(children: [
+                  const Icon(Icons.account_balance_rounded, color: Colors.white, size: 34),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Diplomatic English', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+                      Text('UN terminology, geopolitics, trade, negotiation and policy writing',
+                          style: TextStyle(color: Colors.white70, fontSize: 12.5)),
+                    ]),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: Colors.white.withValues(alpha: 0.9)),
+                ]),
+              ),
+              SectionTitle("Today's plan", trailing: '${p.enMinutes} English · ${p.zhMinutes} Chinese'),
+              AppCard(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Column(children: [for (final (item, m) in plan) _PlanRow(item, m, done.contains(item.key))]),
+              ),
+              const SectionTitle("Today's vocabulary"),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: _WordOfDay(word: ew.word, sub: ew.meaning, lang: Lang.en)),
+                const SizedBox(width: 12),
+                Expanded(child: _WordOfDay(word: zw.word, sub: '${zw.pinyin} · ${zw.meaning}', lang: Lang.zh)),
+              ]),
+              SectionTitle('Weekly summary', trailing: '${st.lastDays(7).fold(0, (a, b) => a + b)} min this week'),
+              AppCard(
+                child: WeekBars(values: st.lastDays(7), labels: [for (final d in days) weekdayShort(d).substring(0, 2)], goal: p.dailyGoal),
               ),
             ]),
           ),
-          const SizedBox(height: 14),
-          Row(children: [
-            for (final (skill, label, route, key) in const [
-              ('speaking', 'Speaking', '/ielts/speaking', 'en-speaking'),
-              ('listening', 'Listening', '/practice/en-listening', 'en-listening'),
-              ('writing', 'Writing', '/ielts/writing', 'en-writing'),
-              ('vocabulary', 'Vocabulary', '/flashcards/zh', 'zh-vocab'),
-            ])
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: SkillTile(
-                    icon: skillIcon(skill),
-                    label: label,
-                    sub: '${planned(key)} min',
-                    color: skillColor(skill),
-                    onTap: () => context.push(route),
-                  ),
-                ),
-              ),
-          ]),
-          const SizedBox(height: 14),
-          if (next != null)
-            AppCard(
-              onTap: () => context.push(next.$1.route),
-              child: Row(children: [
-                const Icon(Icons.lightbulb_rounded, color: AppColors.amber, size: 30),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text("Today's Recommendation", style: TextStyle(fontWeight: FontWeight.w800)),
-                    Text('${next.$1.lang.label} ${next.$1.label.toLowerCase()}: ${next.$1.subtitle} · ${next.$2} min',
-                        style: TextStyle(color: mutedText(context), fontSize: 13.5)),
-                  ]),
-                ),
-                const Icon(Icons.chevron_right),
-              ]),
-            )
-          else
-            AppCard(
-              color: AppColors.english.withValues(alpha: 0.12),
-              child: const Row(children: [
-                Icon(Icons.emoji_events_rounded, color: AppColors.english),
-                SizedBox(width: 10),
-                Expanded(child: Text("Today's plan is complete. Extra practice still counts towards your minutes.")),
-              ]),
-            ),
-          const SectionTitle('Your academies'),
-          Row(children: [
-            Expanded(
-              child: AcademyCard(
-                english: true,
-                compact: true,
-                height: 170,
-                onTap: () => context.push('/english'),
-                footer: _AcademyProgress(st.minutesToday(Lang.en), p.enMinutes, AppColors.english),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AcademyCard(
-                english: false,
-                compact: true,
-                height: 170,
-                onTap: () => context.push('/chinese'),
-                footer: _AcademyProgress(st.minutesToday(Lang.zh), p.zhMinutes, AppColors.chinese),
-              ),
-            ),
-          ]),
-          SectionTitle("Today's plan", trailing: '${p.enMinutes} English · ${p.zhMinutes} Chinese'),
-          AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Column(children: [for (final (item, m) in plan) _PlanRow(item, m, done.contains(item.key))]),
-          ),
-          const SectionTitle("Today's vocabulary"),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: _WordOfDay(word: ew.word, sub: ew.meaning, lang: Lang.en)),
-            const SizedBox(width: 12),
-            Expanded(child: _WordOfDay(word: zw.word, sub: '${zw.pinyin} · ${zw.meaning}', lang: Lang.zh)),
-          ]),
-          SectionTitle('Weekly summary', trailing: '${st.lastDays(7).fold(0, (a, b) => a + b)} min this week'),
-          AppCard(
-            child: WeekBars(values: st.lastDays(7), labels: [for (final d in days) weekdayShort(d).substring(0, 2)], goal: p.dailyGoal),
-          ),
-        ]),
-      ),
+        ),
+      ]),
     );
   }
 
@@ -230,15 +271,72 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class _AcademyProgress extends StatelessWidget {
-  const _AcademyProgress(this.done, this.goal, this.color);
-  final int done, goal;
+class _AcademyTile extends StatelessWidget {
+  const _AcademyTile({required this.english, required this.sub, required this.onTap});
+  final bool english;
+  final String sub;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDark(context);
+    final bg = english
+        ? (dark ? const [Color(0xFF16305F), Color(0xFF142039)] : const [Color(0xFFE3EEFF), Color(0xFFF7FAFF)])
+        : (dark ? const [Color(0xFF4A2A1C), Color(0xFF142039)] : const [Color(0xFFFFE7CC), Color(0xFFFFF7EE)]);
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        height: 168,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: bg, begin: Alignment.topCenter, end: Alignment.bottomCenter),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [BoxShadow(color: const Color(0xFF0E2A5E).withValues(alpha: 0.07), blurRadius: 12, offset: const Offset(0, 4))],
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(children: [
+              FlagBadge(english ? FlagKind.uk : FlagKind.china, size: 46),
+              const SizedBox(height: 8),
+              Text(english ? 'English\nAcademy' : 'Chinese\nAcademy',
+                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, height: 1.1)),
+              const SizedBox(height: 4),
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: mutedText(context))),
+              const Spacer(),
+              Align(
+                alignment: Alignment.bottomRight,
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, gradient: Premium.button),
+                  child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 17),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Ring extends StatelessWidget {
+  const _Ring(this.value, this.label, this.color);
+  final double value;
+  final String label;
   final Color color;
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        LinearBar(value: done / (goal == 0 ? 1 : goal), color: color, background: Colors.white70),
-        const SizedBox(height: 4),
-        Text('$done of $goal min today', style: const TextStyle(fontSize: 12, color: AppColors.navy, fontWeight: FontWeight.w600)),
+  Widget build(BuildContext context) => Column(children: [
+        ProgressRing(
+          value: value,
+          size: 70,
+          stroke: 8,
+          color: color,
+          child: Text('${(value.clamp(0, 1) * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        ),
+        const SizedBox(height: 6),
+        Text(label, style: TextStyle(fontSize: 12, color: mutedText(context), fontWeight: FontWeight.w600)),
       ]);
 }
 

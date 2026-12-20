@@ -14,7 +14,10 @@ class PinyinBasicsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    void say(String t) => ref.read(ttsProvider).speak(t, Lang.zh, rate: ref.read(appProvider).data.profile.speechRate);
+    Future<void> say(String t) async {
+      final ok = await ref.read(ttsProvider).speak(t, Lang.zh, rate: ref.read(appProvider).data.profile.speechRate);
+      if (!ok && context.mounted) showVoiceHelp(context, Lang.zh);
+    }
     Widget grid(List<(String, String, String)> items) => Wrap(spacing: 8, runSpacing: 8, children: [
           for (final (sound, hz, py) in items)
             SizedBox(

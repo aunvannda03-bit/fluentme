@@ -16,6 +16,10 @@ import '../../features/chinese/pinyin_trainer_screen.dart';
 import '../../features/coach/chat_screen.dart';
 import '../../features/coach/coach_screen.dart';
 import '../../features/coach/roleplay_screen.dart';
+import '../../features/coach/voice_coach_screen.dart';
+import '../../features/diplomacy/diplomacy_hub.dart';
+import '../../features/diplomacy/lab_and_writing.dart';
+import '../../features/diplomacy/vocab_screens.dart';
 import '../../features/fluency/fluency_session_screen.dart';
 import '../../features/fluency/fluency_setup_screen.dart';
 import '../../features/home/home_screen.dart';
@@ -70,7 +74,25 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/chinese/basics', builder: (_, _) => const PinyinBasicsScreen()),
       GoRoute(path: '/chinese/characters', builder: (_, _) => const CharactersScreen()),
       GoRoute(path: '/hsk', builder: (_, _) => const HskScreen()),
-      GoRoute(path: '/fluency', builder: (_, _) => const FluencySetupScreen()),
+      GoRoute(path: '/fluency', builder: (_, s) => FluencySetupScreen(initialTopic: s.uri.queryParameters['topic'])),
+      GoRoute(
+        path: '/voice',
+        builder: (_, s) => VoiceCoachScreen(config: s.extra is FluencyConfig ? s.extra! as FluencyConfig : const FluencyConfig(topicId: 'general')),
+      ),
+      GoRoute(path: '/diplomacy', builder: (_, _) => const DiplomacyHubScreen()),
+      GoRoute(path: '/diplomacy/vocab', builder: (_, s) => DipVocabScreen(cat: s.uri.queryParameters['cat'])),
+      GoRoute(
+        path: '/diplomacy/term',
+        builder: (_, s) => TermScreen(term: s.uri.queryParameters['t'] ?? 'sovereignty', cat: s.uri.queryParameters['cat']),
+      ),
+      GoRoute(path: '/diplomacy/lab', builder: (_, _) => const ResearchLabScreen()),
+      GoRoute(path: '/diplomacy/simulator', builder: (_, _) => const SimulatorScreen()),
+      GoRoute(
+        path: '/diplomacy/writing',
+        builder: (_, s) => PolicyWritingScreen(kind: s.uri.queryParameters['kind'], prompt: s.uri.queryParameters['prompt']),
+      ),
+      GoRoute(path: '/diplomacy/plan', builder: (_, _) => const DipPlanScreen()),
+      GoRoute(path: '/diplomacy/progress', builder: (_, _) => const DipProgressScreen()),
       GoRoute(
         path: '/fluency/session',
         builder: (_, s) => FluencySessionScreen(config: s.extra is FluencyConfig ? s.extra! as FluencyConfig : const FluencyConfig(topicId: 'general')),

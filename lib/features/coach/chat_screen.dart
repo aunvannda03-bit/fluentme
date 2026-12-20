@@ -12,6 +12,7 @@ import '../../data/content/practice.dart';
 import '../../data/models.dart';
 import '../../data/stats.dart';
 import '../../shared/widgets/common.dart';
+import '../diplomacy/diplomacy_hub.dart';
 import '../fluency/fluency_session_screen.dart';
 
 /// Conversation with the English or Chinese AI teacher. The two teachers use
@@ -58,7 +59,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ? ChatSession(
                 id: id,
                 title: '${fl.topic.title} · ${fl.mode.label}',
-                scenario: fl.mode == FluencyMode.roleplay ? 'Role-play: ${fl.topic.role}.' : 'Topic: ${fl.topic.title}.',
+                scenario: fl.scenario ?? (fl.mode == FluencyMode.roleplay ? 'Role-play: ${fl.topic.role}.' : 'Topic: ${fl.topic.title}.'),
                 updated: DateTime.now())
             : ChatSession(id: id, title: sc.title, scenario: sc.description, updated: DateTime.now()));
     // English Fluency: the AI teacher opens the conversation in its role.
@@ -75,11 +76,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _scroll.dispose();
     if (_learnerTurns >= 2) {
       final ctrl = _ctrl, lang = widget.lang, start = _start, title = _session.title;
+      final dip = widget.fluency?.topic.category == 'diplomacy';
       Future.microtask(() => ctrl.completeActivity(
-            planKey: lang == Lang.zh ? 'zh-speaking' : null,
+            planKey: lang == Lang.zh ? 'zh-speaking' : (dip ? 'en-dip-speaking' : null),
             lang: lang,
             skill: 'speaking',
-            label: '${lang.label} AI Teacher · $title',
+            label: dip ? '$dipLabel · Speaking · $title' : '${lang.label} AI Teacher · $title',
             start: start,
           ));
     }
@@ -192,6 +194,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: mutedText(context))),
         ]),
         actions: [
+          if (widget.fluency != null && !_zh)
+            IconButton(
+              tooltip: 'Feedback',
+              icon: const Icon(Icons.fact_check_rounded),
+              onPressed: () => showSessionFeedback(
+                context,
+                ref,
+                topicId: widget.fluency!.topicId,
+                scenario: widget.fluency!.scenario,
+                learnerTurns: [for (final m in _session.messages) if (m.fromLearner) m.text],
+                spoken: false,
+              ),
+            ),
           if (widget.fluency != null)
             SessionTimer(minutes: widget.fluency!.minutes, onDone: () => showTimeUp(context, onFinish: () => Navigator.of(context).maybePop())),
         ],

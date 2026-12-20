@@ -10,6 +10,7 @@ import '../../data/content/chinese_content.dart';
 import '../../data/models.dart';
 import '../../data/stats.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/premium.dart';
 import '../home/home_screen.dart';
 
 class ProgressScreen extends ConsumerStatefulWidget {
@@ -28,7 +29,6 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     final now = DateTime.now();
     final days = [for (var i = 6; i >= 0; i--) now.subtract(Duration(days: i))];
     final week = st.lastDays(7, _lang);
-    final weeks = [for (var w = 3; w >= 0; w--) [for (var i = 0; i < 7; i++) st.minutesOn(now.subtract(Duration(days: w * 7 + i)), _lang)].fold(0, (a, b) => a + b)];
     final goal = _lang == Lang.en ? d.profile.enMinutes : d.profile.zhMinutes;
     final skills = _lang == Lang.en
         ? const ['speaking', 'listening', 'reading', 'writing', 'grammar', 'vocabulary']
@@ -40,15 +40,28 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
         : null;
     final writing = st.writingBand(), speaking = st.speakingBand();
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Progress')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-        SegmentedButton<Lang>(
-          segments: const [ButtonSegment(value: Lang.en, label: Text('English')), ButtonSegment(value: Lang.zh, label: Text('Chinese'))],
-          selected: {_lang},
-          onSelectionChanged: (s) => setState(() => _lang = s.first),
-        ),
-        const SizedBox(height: 14),
+    List<int> weekly(Lang l) => [for (var w = 3; w >= 0; w--) [for (var i = 0; i < 7; i++) st.minutesOn(now.subtract(Duration(days: w * 7 + i)), l)].fold(0, (a, b) => a + b)];
+    Widget pill(Lang l, String label) => Expanded(
+          child: GestureDetector(
+            onTap: () => setState(() => _lang = l),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                gradient: _lang == l ? Premium.button : null,
+                color: _lang == l ? null : Colors.white.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            ),
+          ),
+        );
+
+    return PremiumPage(
+      title: 'Progress',
+      back: false,
+      header: Row(children: [pill(Lang.en, 'English'), const SizedBox(width: 10), pill(Lang.zh, 'Chinese'), const SizedBox(width: 8)]),
+      children: [
         Row(children: [
           Expanded(
             child: AppCard(
@@ -96,22 +109,10 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             ),
           ),
         ]),
+        const SectionTitle('Your progress (last 4 weeks)'),
+        AppCard(child: _TrendChart(en: weekly(Lang.en), zh: weekly(Lang.zh))),
         SectionTitle('Weekly Activity', trailing: 'goal $goal min/day'),
         AppCard(child: WeekBars(values: week, labels: [for (final d in days) weekdayShort(d)], goal: goal)),
-        const SectionTitle('Last 4 weeks'),
-        AppCard(
-          child: Column(children: [
-            for (var i = 0; i < 4; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(children: [
-                  SizedBox(width: 92, child: Text(i == 3 ? 'This week' : '${3 - i} wk ago', style: TextStyle(color: mutedText(context)))),
-                  Expanded(child: LinearBar(value: weeks[i] / [...weeks, 1].reduce((a, b) => a > b ? a : b), color: _lang == Lang.en ? AppColors.english : AppColors.chinese)),
-                  SizedBox(width: 64, child: Text('${weeks[i]} min', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700))),
-                ]),
-              ),
-          ]),
-        ),
         const SectionTitle('Skills'),
         AppCard(
           child: Column(children: [
@@ -182,7 +183,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                     ),
                 ]),
         ),
-      ]),
+      ],
     );
   }
 
@@ -205,4 +206,69 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
           if (src != null && v != '—') ...[const SizedBox(width: 6), SourceBadge(src, short: true)],
         ]),
       );
+}
+
+/// Two-line chart of weekly minutes for English and Chinese.
+class _TrendChart extends StatelessWidget {
+  const _TrendChart({required this.en, required this.zh});
+  final List<int> en, zh;
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          _legend(const Color(0xFF2F7BFF), 'English'),
+          const SizedBox(width: 14),
+          _legend(AppColors.amber, 'Chinese'),
+        ]),
+        const SizedBox(height: 8),
+        SizedBox(height: 150, child: CustomPaint(painter: _TrendPainter(en, zh, mutedText(context)), child: const SizedBox.expand())),
+        const SizedBox(height: 4),
+        Row(children: [
+          for (final l in const ['3 wk ago', '2 wk ago', 'Last wk', 'This wk']) Expanded(child: Text(l, textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: mutedText(context)))),
+        ]),
+      ]);
+
+  Widget _legend(Color c, String t) => Row(children: [
+        Container(width: 14, height: 3, color: c),
+        const SizedBox(width: 4),
+        Text(t, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+      ]);
+}
+
+class _TrendPainter extends CustomPainter {
+  _TrendPainter(this.en, this.zh, this.muted);
+  final List<int> en, zh;
+  final Color muted;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final mx = [...en, ...zh, 10].reduce((a, b) => a > b ? a : b).toDouble();
+    final grid = Paint()
+      ..color = muted.withValues(alpha: 0.2)
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 4; i++) {
+      final y = size.height * i / 4;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+    void line(List<int> v, Color c) {
+      final pts = [for (var i = 0; i < v.length; i++) Offset(size.width * (i + 0.5) / v.length, size.height - size.height * v[i] / mx * 0.92)];
+      final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      canvas.drawPath(path, Paint()
+        ..color = c
+        ..strokeWidth = 3
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round);
+      for (final p in pts) {
+        canvas.drawCircle(p, 5, Paint()..color = Colors.white);
+        canvas.drawCircle(p, 4, Paint()..color = c);
+      }
+    }
+
+    line(en, const Color(0xFF2F7BFF));
+    line(zh, AppColors.amber);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrendPainter old) => old.en != en || old.zh != zh;
 }

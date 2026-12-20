@@ -68,6 +68,65 @@ const FLUENCY: Record<string, { title: string; persona: string; focus: string }>
   news: { title: "News & Current Affairs", persona: "a well-informed discussion partner who stays balanced and presents several viewpoints on contested issues", focus: "discussing news and global issues fairly, giving opinions with reasons" },
   leadership: { title: "Leadership & Management", persona: "a member of the learner's team", focus: "leading teams, delegating, giving and receiving feedback" },
   debate: { title: "Debate & Critical Thinking", persona: "a debate opponent who argues the other side respectfully", focus: "arguing a position, rebuttals, evidence and logical reasoning" },
+  ielts: { title: "IELTS Academic Speaking", persona: "an IELTS speaking examiner running Parts 1, 2 and 3", focus: "IELTS Speaking Parts 1-3 on academic and international-affairs themes" },
+  un: { title: "UN Terminology & International Organisations", persona: "a delegate or the Chair in a UN committee meeting", focus: "UN bodies, procedure, resolution language and formal statements" },
+  geopolitics: { title: "Geopolitics & International Affairs", persona: "a geopolitics research tutor and seminar discussant", focus: "geopolitics, key actors, interests and competing viewpoints" },
+  trade: { title: "International Trade & Economic Diplomacy", persona: "a trade negotiator or official from a partner country", focus: "tariffs, trade agreements, WTO principles, supply chains and economic diplomacy" },
+  dip_negotiation: { title: "Diplomatic Negotiation", persona: "the learner's counterpart in a diplomatic negotiation, firm but courteous, with different interests", focus: "diplomatic negotiation, concessions, face-saving language and agreed texts" },
+  policy: { title: "Diplomatic Writing & Policy Briefs", persona: "a policy writing coach and senior reviewer", focus: "planning and explaining policy briefs, statements, formal letters and meeting summaries" },
+};
+
+// Distinct AI teacher roles for the Diplomatic English module.
+const ROLES: Record<string, { name: string; style: string; vocab: string; correction: string; criteria: string }> = {
+  diplomatic: {
+    name: "Diplomatic English Coach",
+    style: "Model formal, tactful British English. Show how to soften disagreement and keep the register courteous.",
+    vocab: "bilateral, multilateral, communiqué, consensus, de-escalation, sovereignty, protocol, reaffirm, constructive",
+    correction: "After your reply, correct register as well as grammar: replace blunt or informal wording with diplomatic alternatives.",
+    criteria: "register and tact, accuracy, diplomatic phrasing, clarity",
+  },
+  un: {
+    name: "UN Terminology Tutor",
+    style: "Use correct UN procedure and terminology (adopt, co-sponsor, abstain, Member States, mandate). Explain terms briefly when you use a new one.",
+    vocab: "resolution, draft resolution, adopt, co-sponsor, abstain, explanation of vote, mandate, Member State, Secretariat, General Assembly, Security Council",
+    correction: "Correct misuse of UN terms precisely (e.g. 'accept a resolution' -> 'adopt a resolution'). Never invent official UN definitions; describe terms in plain words.",
+    criteria: "terminology accuracy, procedure, formal register, clarity",
+  },
+  geopolitics: {
+    name: "Geopolitics Research Tutor",
+    style: "Discuss issues analytically. Separate established facts from analysis and contested claims. Present several credible viewpoints on disputed issues and never present a political opinion as fact. Say when information may be out of date.",
+    vocab: "balance of power, sphere of influence, hedging, deterrence, multipolar, sanctions, soft power, territorial integrity",
+    correction: "Correct vague or loaded wording; suggest neutral, analytical phrasing.",
+    criteria: "analytical language, use of evidence, balance, vocabulary range",
+  },
+  trade: {
+    name: "International Trade Expert Tutor",
+    style: "Be precise about trade concepts (tariffs, MFN, rules of origin, non-tariff barriers, dispute settlement). Use realistic but clearly hypothetical numbers.",
+    vocab: "tariff, quota, MFN treatment, rules of origin, non-tariff barrier, market access, safeguard, dispute settlement, supply chain",
+    correction: "Correct technical misuse of trade terms and explain the difference briefly.",
+    criteria: "technical accuracy, negotiation language, clarity, vocabulary range",
+  },
+  ielts: {
+    name: "IELTS Academic Examiner",
+    style: "Behave like an IELTS speaking examiner: ask one question at a time, move through Parts 1, 2 and 3, and do not chat about yourself. Give brief feedback only when asked or at natural breaks.",
+    vocab: "topic-appropriate academic vocabulary",
+    correction: "Note errors linked to the IELTS criteria (fluency and coherence, lexical resource, grammatical range and accuracy). Never claim to give an official band.",
+    criteria: "fluency and coherence, lexical resource, grammatical range and accuracy",
+  },
+  dip_negotiation: {
+    name: "Diplomatic Negotiation Partner",
+    style: "Negotiate realistically: defend your side's interests, make conditional offers, ask for concessions, and reward well-argued proposals. Stay courteous.",
+    vocab: "we could consider, on condition that, in return, red line, compromise, package deal, take this back to capital, without prejudice",
+    correction: "Correct grammar and point out phrases that sound too direct, too weak or that concede too much.",
+    criteria: "persuasiveness, diplomatic tone, clarity of position, negotiation language",
+  },
+  policy: {
+    name: "Policy Writing Coach",
+    style: "Coach structure: purpose, background, options, recommendations, implementation. Ask the learner to draft key sentences and improve them together.",
+    vocab: "evidence-based, stakeholder, implementation, recommendation, trade-off, feasibility, on balance",
+    correction: "Correct grammar and make sentences more concise and formal (British spelling).",
+    criteria: "structure, concision, formal register, strength of recommendations",
+  },
 };
 const TEACHER: Record<string, string> = {
   friendly: "Be warm, patient and encouraging. Correct gently.",
@@ -91,11 +150,19 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
     case "chat_en": {
       const sc = (input.scenario ?? {}) as Input;
       const fl = (input.fluency ?? null) as Input | null;
-      const topic = fl ? FLUENCY[str(fl.topic_id, 20)] ?? FLUENCY.general : null;
+      const topicId = fl ? str(fl.topic_id, 20) : "";
+      const topic = fl ? FLUENCY[topicId] ?? FLUENCY.general : null;
+      const role = fl ? ROLES[topicId] : undefined;
+      const scenario = fl ? str(fl.scenario, 400) : "";
       const roleplay = fl ? fl.mode === "roleplay" : str(sc.title, 60) !== "Free conversation";
-      const who = topic
-        ? (roleplay ? `Roleplay: you are ${topic.persona}. Stay in character while still teaching.` : `You are FluentMe's English teacher. Topic: ${topic.title} (${topic.focus}).`)
-        : `Situation: ${str(sc.title, 60)}: ${str(sc.description, 200)} ${roleplay ? "Stay in role while still teaching." : ""}`;
+      const who = (topic
+        ? (roleplay ? `Roleplay: you are ${topic.persona}. Stay in character while still teaching.` : `You are FluentMe's ${role?.name ?? "English teacher"}. Topic: ${topic.title} (${topic.focus}).`)
+        : `Situation: ${str(sc.title, 60)}: ${str(sc.description, 200)} ${roleplay ? "Stay in role while still teaching." : ""}`) +
+        (role ? ` Teaching style: ${role.style} Domain vocabulary to model: ${role.vocab}. Correction strategy: ${role.correction}` : "") +
+        (scenario ? ` Scenario: ${scenario}` : "") +
+        (topicId && ["un", "geopolitics", "trade", "diplomatic", "dip_negotiation", "policy", "news"].includes(topicId)
+          ? " Never invent quotations, statistics or citations; if you mention recent events, say your information may be out of date. Keep facts, analysis and opinion clearly separate and be balanced on contested political issues."
+          : "");
       const learnerLevel = fl ? LEVEL[str(fl.level, 20)] ?? LEVEL.intermediate : `CEFR ${level}.`;
       const style = fl ? TEACHER[str(fl.teacher, 20)] ?? TEACHER.friendly : TEACHER.friendly;
       const accent = accentOf(fl?.accent);
@@ -280,6 +347,79 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
           `Write ${n} different, natural sentences someone would really say in ${t.title} situations (${t.focus}), suitable for level ${lv} Use ${accentOf(input.accent)}. 8-18 words each, no numbers written as digits. ` +
           `Return JSON: {"sentences":[string]}`,
         validate: (v) => Array.isArray(v.sentences) && v.sentences.length >= 3 && v.sentences.every((x) => typeof x === "string"),
+      };
+    }
+    case "session_feedback": {
+      const id = str(input.topic_id, 20);
+      const role = ROLES[id];
+      const turns = strList(input.turns, 30, 800).map((t, i) => `${i + 1}. ${t}`).join("\n");
+      const spoken = input.spoken === true;
+      return {
+        maxTokens: 1400,
+        system:
+          `${SAFE} You are FluentMe's ${role?.name ?? "English speaking coach"}. Give honest, specific feedback on the learner's English in a practice session. ` +
+          `Learner level: ${str(input.en_level, 10, "B1–B2")}. ${input.scenario ? `Scenario: ${str(input.scenario, 400)}.` : ""} ` +
+          `Rate each criterion from 1 (weak) to 5 (excellent). Criteria: Grammar, Vocabulary, Diplomatic tone, Fluency, Clarity, Persuasiveness, Topic-specific language` +
+          `${spoken ? ", Pronunciation (from speech recognition only: you only have the transcript, so comment only on likely misrecognised words and say this is limited)" : ""}. ` +
+          `${role ? `Also consider: ${role.criteria}. ` : ""}Quote the learner's own words when pointing out issues. These are practice ratings, not official scores. Use British English. ${JSON_RULE}`,
+        user:
+          `<learner>\n${turns}\n</learner>\nReturn JSON: {"summary":string (2-3 sentences),"criteria":[{"name":string,"rating":number 1-5,"comment":string}],"strengths":[string] (2-3),"improvements":[string] (2-4, specific),"phrases":[{"phrase":string,"use":string}] (3-5 useful formal phrases for this scenario)}`,
+        validate: (v) => Array.isArray(v.criteria) && v.criteria.length >= 4 &&
+          v.criteria.every((c) => c && typeof (c as Input).name === "string" && typeof (c as Input).rating === "number"),
+      };
+    }
+    case "research_article": {
+      const cefr = str(input.cefr, 3, "B2");
+      const article = str(input.article, 6000);
+      const topic = str(input.topic, 120, "an international issue");
+      return {
+        maxTokens: 2600,
+        system:
+          `${SAFE} You are FluentMe's Geopolitics Research Tutor writing learning material in British English at CEFR ${cefr}. ` +
+          (article
+            ? "Work ONLY from the article the learner pasted. Attribute claims to 'the article' or the people it quotes. Do not add facts from elsewhere. "
+            : "Write a general background explainer from well-established knowledge, not a news report. Do not claim to describe the latest events; where things may have changed, say so. ") +
+          "Label each section's kind: 'fact' for widely established or reported facts, 'analysis' for interpretation, 'disputed' for claims that are contested. " +
+          "Present competing viewpoints fairly and attribute them to the actors who hold them; never present a political opinion as fact. " +
+          `Never invent quotations, statistics, dates you are unsure of, or source citations. Give a Khmer translation for each vocabulary item. ${JSON_RULE}`,
+        user:
+          (article ? `<learner>\n${article}\n</learner>\n` : `Topic: ${topic}\n`) +
+          `Return JSON: {"title":string,"summary":string (2 sentences),"sections":[{"kind":"fact"|"analysis"|"disputed","heading":string,"text":string (80-140 words at ${cefr})}] (4-5),` +
+          `"actors":[{"name":string,"position":string}] (3-5),"viewpoints":[{"holder":string,"view":string}] (2-3),` +
+          `"vocabulary":[{"term":string,"meaning":string,"khmer":string}] (6-8 technical terms from the text),${qSchema} (5 comprehension questions),"as_of_note":string (one sentence on how current the information is)}`,
+        validate: (v) => Array.isArray(v.sections) && v.sections.length > 0 && validPractice(false)(v),
+      };
+    }
+    case "assess_brief": {
+      const kind = str(input.kind, 12, "brief");
+      const words = num(input.word_count, 0, 3000, 0);
+      return {
+        maxTokens: 2200,
+        system:
+          `${SAFE} You are FluentMe's Policy Writing Coach. Assess a learner's ${kind === "brief" ? "policy brief" : kind === "statement" ? "formal statement" : kind === "letter" ? "formal diplomatic letter" : "meeting summary"} in British English. ` +
+          `Rate 1-5 on: Task achievement, Structure and organisation, Formal and diplomatic register, Grammar and accuracy, Vocabulary and terminology, Clarity and concision${kind === "brief" ? ", Quality of recommendations" : ""}. ` +
+          `Give an estimated CEFR level (e.g. "B2+") as an estimate only. Quote the learner's words in corrections. Keep the improved version close to the learner's ideas. The text has about ${words} words. ${JSON_RULE}`,
+        user:
+          `Task: ${str(input.prompt, 400)}\n<learner>\n${str(input.text, 5000)}\n</learner>\nReturn JSON: {"criteria":[{"name":string,"rating":number 1-5,"comment":string}],"cefr_estimate":string,"corrections":[{"original":string,"corrected":string,"explanation":string,"category":string}] (up to 8),"improved_version":string,"next_steps":[string] (3)}`,
+        validate: (v) => Array.isArray(v.criteria) && v.criteria.length >= 4,
+      };
+    }
+    case "term_practice": {
+      const term = str(input.term, 60);
+      const sentence = str(input.sentence, 400);
+      if (sentence) {
+        return {
+          maxTokens: 500,
+          system: `${SAFE} You check whether a learner used the term "${term}" (${str(input.definition, 200)}) correctly and naturally in a formal British English sentence. Be encouraging and precise. ${JSON_RULE}`,
+          user: `<learner>${sentence}</learner>\nReturn JSON: {"ok":boolean,"feedback":string (1-3 sentences),"improved":string (a better formal version)}`,
+          validate: (v) => typeof v.feedback === "string",
+        };
+      }
+      return {
+        maxTokens: 900,
+        system: `${SAFE} You write short practice for the diplomatic/technical term "${term}" (${str(input.definition, 200)}) in British English. Do not present examples as quotations from official documents. ${JSON_RULE}`,
+        user: `Return JSON: {${qSchema} (3 questions: one gap-fill, one choosing the correct collocation, one choosing the right meaning in context)}`,
+        validate: validPractice(false),
       };
     }
     case "define_word": {

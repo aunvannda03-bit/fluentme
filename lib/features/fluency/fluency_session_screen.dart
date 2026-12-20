@@ -33,8 +33,9 @@ class FluencySessionScreen extends StatelessWidget {
 
 /// Countdown shown in the app bar. Calls [onDone] once when time is up.
 class SessionTimer extends StatefulWidget {
-  const SessionTimer({super.key, required this.minutes, required this.onDone});
+  const SessionTimer({super.key, required this.minutes, required this.onDone, this.light = false});
   final int minutes;
+  final bool light;
   final VoidCallback onDone;
   @override
   State<SessionTimer> createState() => _SessionTimerState();
@@ -63,19 +64,22 @@ class _SessionTimerState extends State<SessionTimer> {
   }
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final c = widget.light ? Colors.white : (_left <= 60 ? AppColors.error : AppColors.blue);
+    return Container(
         margin: const EdgeInsets.only(right: 12),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: (_left <= 60 ? AppColors.error : AppColors.blue).withValues(alpha: 0.12),
+          color: (widget.light && _left <= 60 ? AppColors.error : c).withValues(alpha: widget.light && _left <= 60 ? 0.8 : 0.14),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.timer_outlined, size: 16, color: _left <= 60 ? AppColors.error : AppColors.blue),
+          Icon(Icons.timer_outlined, size: 16, color: c),
           const SizedBox(width: 4),
-          Text(clock(max(0, _left)), style: TextStyle(fontWeight: FontWeight.w800, color: _left <= 60 ? AppColors.error : AppColors.blue, fontFeatures: const [FontFeature.tabularFigures()])),
+          Text(clock(max(0, _left)), style: TextStyle(fontWeight: FontWeight.w800, color: c, fontFeatures: const [FontFeature.tabularFigures()])),
         ]),
       );
+  }
 }
 
 Future<void> showTimeUp(BuildContext context, {required VoidCallback onFinish}) => showDialog<void>(

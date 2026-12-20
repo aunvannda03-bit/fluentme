@@ -12,6 +12,7 @@ import '../../data/app_controller.dart';
 import '../../data/models.dart';
 import '../../data/stats.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/premium.dart';
 import '../onboarding/onboarding_screen.dart';
 
 const _displayLabels = {'full': 'Characters + pinyin + English', 'py': 'Characters + pinyin', 'hz': 'Characters only'};
@@ -56,7 +57,7 @@ class ProfileScreen extends ConsumerWidget {
         // ------------------------------------------------------------ header
         Container(
           decoration: const BoxDecoration(
-            gradient: LinearGradient(colors: [AppColors.navyLight, AppColors.navy], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            gradient: Premium.gradient,
             borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
           ),
           child: SafeArea(
@@ -91,6 +92,7 @@ class ProfileScreen extends ConsumerWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(p.name.isEmpty ? 'Learner' : p.name,
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                      Text(isAdmin ? 'FluentMe Admin' : 'FluentMe Learner', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
                       Text(user?.email ?? 'Not signed in · progress saved on this phone',
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 13)),
                       const SizedBox(height: 8),
@@ -177,6 +179,13 @@ class ProfileScreen extends ConsumerWidget {
             title: 'Daily goal',
             value: '${p.dailyGoal} min',
             onTap: () => _dailyGoal(context, ref),
+          ),
+          _Tile(
+            icon: Icons.event_note_rounded,
+            color: AppColors.writing,
+            title: 'English focus',
+            value: planFocusLabels[Stats(d).focus] ?? 'IELTS Academic',
+            onTap: () => context.push('/diplomacy/plan'),
           ),
           _Tile(
             icon: Icons.text_fields_rounded,

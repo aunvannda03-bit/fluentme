@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../data/stats.dart';
 import '../../shared/widgets/art.dart';
 import '../../shared/widgets/common.dart';
+import 'flashcards_card.dart';
 
 class ChineseAcademyScreen extends ConsumerWidget {
   const ChineseAcademyScreen({super.key});
@@ -24,7 +25,6 @@ class ChineseAcademyScreen extends ConsumerWidget {
       (Icons.menu_book_rounded, 'Reading Comprehension', AppColors.reading, '/practice/zh-reading'),
       (Icons.edit_rounded, 'Writing Practice', AppColors.vocabulary, '/chinese/characters'),
       (Icons.graphic_eq_rounded, 'Pinyin Trainer', AppColors.chinese, '/chinese/pinyin'),
-      (Icons.style_rounded, 'Vocabulary', AppColors.english, '/flashcards/zh'),
       (Icons.abc_rounded, 'Mandarin Basics', const Color(0xFF0FA3B1), '/chinese/basics'),
       (Icons.rule_rounded, 'Grammar', AppColors.blue, '/practice/zh-grammar'),
       (Icons.workspace_premium_rounded, 'HSK Preparation', AppColors.navyLight, '/hsk'),
@@ -52,6 +52,8 @@ class ChineseAcademyScreen extends ConsumerWidget {
                   SkillTile(icon: icon, label: label, color: color, big: true, onTap: () => context.push(route)),
               ],
             ),
+            const SizedBox(height: 10),
+            FlashcardsCard(lang: Lang.zh, studied: st.studied(Lang.zh), known: st.known(Lang.zh), custom: d.zh.custom.length),
             const SizedBox(height: 10),
             GridView.count(
               crossAxisCount: 3,

@@ -9,6 +9,7 @@ import '../../data/stats.dart';
 import '../../shared/widgets/art.dart';
 import '../../shared/widgets/common.dart';
 import '../home/home_screen.dart';
+import 'flashcards_card.dart';
 
 class EnglishAcademyScreen extends ConsumerWidget {
   const EnglishAcademyScreen({super.key});
@@ -18,13 +19,13 @@ class EnglishAcademyScreen extends ConsumerWidget {
     final d = ref.watch(appProvider).data;
     final st = Stats(d);
     final areas = [
-      ('English Fluency', 'speaking', '13 topics · conversation, role-play, pronunciation', '/fluency'),
+      ('English Fluency', 'speaking', 'Topics for life, career, IELTS and diplomacy', '/fluency'),
+      ('Diplomatic English', 'writing', 'UN terms, geopolitics, trade, negotiation, policy briefs', '/diplomacy'),
       ('IELTS Speaking', 'speaking', 'Parts 1, 2 and 3 with new questions', '/ielts/speaking'),
       ('Listening', 'listening', 'British conversations and questions', '/practice/en-listening'),
       ('Reading', 'reading', 'Academic passages', '/practice/en-reading'),
       ('Writing', 'writing', 'Journal, IELTS Task 1 and Task 2', '/ielts/writing'),
       ('Grammar', 'grammar', 'Drills focused on your mistakes', '/practice/en-grammar'),
-      ('Vocabulary', 'vocabulary', '${st.studied(Lang.en)} academic words studied', '/flashcards/en'),
       ('English News', 'reading', 'Summaries of real news with questions', '/practice/en-news'),
     ];
     return Scaffold(
@@ -60,6 +61,8 @@ class EnglishAcademyScreen extends ConsumerWidget {
                 const Icon(Icons.chevron_right),
               ]),
             ),
+            const SizedBox(height: 12),
+            FlashcardsCard(lang: Lang.en, studied: st.studied(Lang.en), known: st.known(Lang.en), custom: d.en.custom.length),
             const SectionTitle('Other Learning Areas'),
             AppCard(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

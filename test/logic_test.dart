@@ -7,6 +7,7 @@ import 'package:fluentme/data/content/practice.dart';
 import 'package:fluentme/data/models.dart';
 import 'package:fluentme/data/stats.dart';
 import 'package:fluentme/data/fresh.dart';
+import 'package:fluentme/data/content/diplomacy_content.dart';
 import 'package:fluentme/data/content/fluency_content.dart';
 import 'package:fluentme/features/practice/flashcards_screen.dart' show deckFor;
 import 'package:flutter_test/flutter_test.dart';
@@ -200,7 +201,40 @@ void main() {
       expect(back.topic.title, 'Negotiation & Persuasion');
       expect(back.mode, FluencyMode.roleplay);
       expect(back.minutes, 15);
-      expect(fluencyTopics, hasLength(13));
+      expect(back.scenario, isNull);
+      expect(fluencyTopics.map((t) => t.id).toSet(), hasLength(fluencyTopics.length));
+      final sim = FluencyConfig.fromJson(jsonDecode(jsonEncode(c.copyWith(scenario: 'Trade talks').toJson())))!;
+      expect(sim.scenario, 'Trade talks');
+    });
+
+    test('diplomacy terms are complete and unique', () {
+      expect(dipTerms.length, greaterThanOrEqualTo(40));
+      expect(dipTerms.map((t) => t.term.toLowerCase()).toSet(), hasLength(dipTerms.length));
+      for (final t in dipTerms) {
+        expect(t.def, isNotEmpty, reason: t.term);
+        expect(t.km, isNotEmpty, reason: t.term);
+        expect(t.ipa.startsWith('/') && t.ipa.endsWith('/'), isTrue, reason: t.term);
+        expect(const ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'], contains(t.cefr), reason: t.term);
+        expect(t.examples, isNotEmpty, reason: t.term);
+      }
+      for (final c in DipCat.values) {
+        expect(dipTerms.where((t) => t.cat == c), isNotEmpty, reason: c.name);
+      }
+      for (final s in simScenarios) {
+        expect(fluencyTopics.any((t) => t.id == s.topicId), isTrue, reason: s.title);
+      }
+    });
+
+    test('plan focus swaps English items and keeps 30 minutes', () {
+      for (final f in planFocusLabels.keys) {
+        final items = planItemsFor(f);
+        expect(items.where((i) => i.lang == Lang.en).fold(0, (a, i) => a + i.baseMinutes), 30, reason: f);
+        expect(items.where((i) => i.lang == Lang.zh).fold(0, (a, i) => a + i.baseMinutes), 30, reason: f);
+        expect(items.map((i) => i.key).toSet(), hasLength(items.length), reason: f);
+      }
+      final d = AppData();
+      d.drafts['plan.focus'] = 'diplomacy';
+      expect(Stats(d).plan().map((e) => e.$1.key), contains('en-dip-lab'));
     });
   });
 }
