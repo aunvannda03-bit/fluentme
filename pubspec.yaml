@@ -1,0 +1,30 @@
+name: fluentme
+description: "FluentMe: British English, IELTS Academic, Mandarin Chinese and HSK 3.0"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  flutter_tts: ^4.2.5
+  go_router: ^18.2.1
+  just_audio: ^0.10.6
+  material_ui: ^1.1.0
+  path_drawing: ^1.0.1
+  path_provider: ^2.1.7
+  record: ^7.2.0
+  shared_preferences: ^2.5.6
+  speech_to_text: ^7.5.0
+  supabase_flutter: ^2.18.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
