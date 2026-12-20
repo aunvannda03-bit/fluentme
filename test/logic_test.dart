@@ -10,6 +10,7 @@ import 'package:fluentme/data/fresh.dart';
 import 'package:fluentme/data/content/chinese_course.dart';
 import 'package:fluentme/data/content/diplomacy_content.dart';
 import 'package:fluentme/features/english/pronunciation_screen.dart';
+import 'package:fluentme/features/games/games_screens.dart';
 import 'package:fluentme/data/content/fluency_content.dart';
 import 'package:fluentme/features/practice/flashcards_screen.dart' show deckFor;
 import 'package:flutter_test/flutter_test.dart';
@@ -250,6 +251,25 @@ void main() {
     test('pronunciation alignment marks missed words', () {
       expect(alignWords(['the', 'three', 'reports'], ['the', 'tree', 'reports']), [true, false, true]);
       expect(alignWords(['a', 'b'], []), [false, false]);
+    });
+
+    test('games build valid rounds and clean hangman answers', () {
+      for (final m in ['vocab', 'dictionary', 'khmer', 'facts', 'mixed']) {
+        final qs = buildQuiz(m, const []);
+        expect(qs, hasLength(10), reason: m);
+        for (final q in qs) {
+          expect(q.answer, inInclusiveRange(0, q.options.length - 1), reason: q.q);
+          expect(q.options.toSet(), hasLength(q.options.length), reason: q.q);
+        }
+      }
+      for (final (q, o, a) in diplomacyFacts) {
+        expect(a, inInclusiveRange(0, o.length - 1), reason: q);
+      }
+      expect(cleanAnswer(' de-escalation '), 'DE-ESCALATION');
+      expect(cleanAnswer('Member State'), 'MEMBER STATE');
+      expect(cleanAnswer('communiqué'), isNull);
+      expect(builtInWords('dictionary'), isNotEmpty);
+      expect(builtInWords('vocab'), isNotEmpty);
     });
 
     test('plan focus swaps English items and keeps 30 minutes', () {

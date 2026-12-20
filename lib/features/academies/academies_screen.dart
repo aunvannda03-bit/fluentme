@@ -29,6 +29,7 @@ class AcademiesScreen extends StatelessWidget {
               (Icons.style_rounded, 'Vocabulary Flashcards', '/flashcards/en'),
               (Icons.rule_rounded, 'Grammar', '/practice/en-grammar'),
               (Icons.record_voice_over_rounded, 'Pronunciation', '/pronunciation'),
+              (Icons.sports_esports_rounded, 'Games: Quiz & Hangman', '/games'),
             ],
           ),
           SizedBox(height: 16),

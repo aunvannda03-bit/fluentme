@@ -19,15 +19,27 @@ import '../../shared/widgets/premium.dart';
 import '../diplomacy/diplomacy_hub.dart' show QuizBlock, cleanQuestions;
 
 const libraryCategories = {
+  'ielts': ('IELTS', Icons.workspace_premium_rounded),
+  'vocabulary': ('Vocabulary', Icons.style_rounded),
   'note_verbale': ('Note Verbale', Icons.mail_rounded),
-  'press_conference': ('Press Conference', Icons.mic_external_on_rounded),
-  'speech': ('Speech / Statement', Icons.campaign_rounded),
-  'policy_brief': ('Policy Brief', Icons.description_rounded),
-  'letter': ('Diplomatic Letter', Icons.drafts_rounded),
-  'report': ('Report', Icons.summarize_rounded),
-  'treaty': ('Treaty / Agreement', Icons.gavel_rounded),
-  'other': ('Other', Icons.folder_rounded),
+  'grammar': ('Grammar', Icons.rule_rounded),
+  'diplomatic': ('Diplomatic Document', Icons.account_balance_rounded),
+  'general': ('General Knowledge', Icons.public_rounded),
+  'other': ('Others', Icons.folder_rounded),
 };
+
+const ieltsSkills = {
+  'reading': ('Reading', Icons.menu_book_rounded),
+  'writing': ('Writing', Icons.edit_note_rounded),
+  'speaking': ('Speaking', Icons.record_voice_over_rounded),
+  'listening': ('Listening', Icons.headphones_rounded),
+};
+
+String libraryTypeLabel(Map<String, dynamic> it) {
+  final c = libraryCategories[it['category']]?.$1 ?? 'Others';
+  final sk = ieltsSkills[it['subcategory']]?.$1;
+  return sk == null ? c : '$c · $sk';
+}
 
 String _msg(Object e) {
   if (e is FunctionException) {
@@ -62,7 +74,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   List<Map<String, dynamic>>? _items;
   String? _error;
   String? _cat;
+  String? _skill;
   String _q = '';
+  final _search = TextEditingController();
+  int _pageSize = 10;
+  int _page = 0;
   bool _uploading = false;
   String _uploadStep = '';
 
@@ -72,12 +88,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _applySearch() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _q = _search.text;
+      _page = 0;
+    });
+  }
+
   Future<void> _load() async {
     if (!Backend.signedIn) return;
     try {
       final rows = await Supabase.instance.client
           .from('library_items')
-          .select('id,title,category,description,status,published,pages,error,created_at')
+          .select('id,title,category,subcategory,description,status,published,pages,error,created_at')
           .order('created_at', ascending: false);
       if (mounted) {
         setState(() {
@@ -105,14 +135,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       showMessage(context, 'Please choose a PDF smaller than 20 MB.');
       return;
     }
-    final details = await showModalBottomSheet<(String, String, String)>(
+    final details = await showModalBottomSheet<(String, String, String?, String)>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (c) => _UploadForm(fileName: f.name),
     );
     if (details == null || !mounted) return;
-    final (title, category, description) = details;
+    final (title, category, skill, description) = details;
     final safe = f.name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-');
     final path = '${_uuid()}/${safe.isEmpty ? 'document' : (safe.length > 100 ? safe.substring(0, 100) : safe)}.pdf';
     final db = Supabase.instance.client;
@@ -125,6 +155,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       final row = await db.from('library_items').insert({
         'title': title,
         'category': category,
+        'subcategory': ?skill,
         if (description.isNotEmpty) 'description': description,
         'file_path': path,
       }).select('id').single();
@@ -146,26 +177,50 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final admin = ref.watch(isAdminProvider).value ?? false;
     ref.listen(authUserProvider, (_, _) => _load());
     final q = _q.trim().toLowerCase();
-    final items = [
+    final filtered = [
       for (final it in _items ?? const <Map<String, dynamic>>[])
         if ((_cat == null || it['category'] == _cat) &&
+            (_cat != 'ielts' || _skill == null || it['subcategory'] == _skill) &&
             (q.isEmpty || '${it['title']} ${it['description'] ?? ''}'.toLowerCase().contains(q)))
           it,
     ];
+    final pages = filtered.isEmpty ? 1 : (filtered.length / _pageSize).ceil();
+    final page = min(max(_page, 0), pages - 1);
+    final items = filtered.skip(page * _pageSize).take(_pageSize).toList();
     return PremiumPage(
       title: 'Library Resources',
       subtitle: 'Real documents turned into lessons',
       header: user == null
           ? null
-          : TextField(
-              onChanged: (v) => setState(() => _q = v),
-              decoration: InputDecoration(
-                hintText: 'Search the library',
-                prefixIcon: const Icon(Icons.search_rounded),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              ),
+          : Container(
+              height: 50,
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28)),
+              padding: const EdgeInsets.only(left: 16, right: 4),
+              child: Row(children: [
+                const Icon(Icons.search_rounded, color: Color(0xFF6B7A99)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _search,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _applySearch(),
+                    style: const TextStyle(color: AppColors.navy),
+                    decoration: const InputDecoration(
+                      hintText: 'Search title or description',
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 18), shape: const StadiumBorder()),
+                  onPressed: _applySearch,
+                  child: const Text('Search'),
+                ),
+              ]),
             ),
       bottom: admin && user != null
           ? GradientButton(label: _uploading ? 'Working…' : 'Upload PDF', icon: Icons.upload_file_rounded, onPressed: _uploading ? null : _upload)
@@ -184,33 +239,93 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ]),
           )
         else ...[
-          if (_uploading)
-            Padding(padding: const EdgeInsets.only(bottom: 12), child: LoadingRow(_uploadStep)),
-          SizedBox(
-            height: 42,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: const Text('All'), selected: _cat == null, onSelected: (_) => setState(() => _cat = null))),
-              for (final e in libraryCategories.entries)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(avatar: Icon(e.value.$2, size: 16), label: Text(e.value.$1), selected: _cat == e.key, onSelected: (_) => setState(() => _cat = e.key)),
-                ),
-            ]),
-          ),
+          if (_uploading) Padding(padding: const EdgeInsets.only(bottom: 12), child: LoadingRow(_uploadStep)),
+          // ---- filters: all on top
+          Row(children: [
+            Expanded(
+              flex: 3,
+              child: PremiumDropdown<String?>(
+                label: 'Type',
+                icon: Icons.category_rounded,
+                value: _cat,
+                items: [
+                  (null, 'All types', Icons.apps_rounded),
+                  for (final e in libraryCategories.entries) (e.key, e.value.$1, e.value.$2),
+                ],
+                onChanged: (v) => setState(() {
+                  _cat = v;
+                  _skill = null;
+                  _page = 0;
+                }),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: PremiumDropdown<int>(
+                label: 'Show',
+                icon: Icons.format_list_numbered_rounded,
+                value: _pageSize,
+                items: [for (final n in const [10, 20, 30, 50]) (n, '$n / page', Icons.format_list_numbered_rounded)],
+                onChanged: (v) => setState(() {
+                  _pageSize = v;
+                  _page = 0;
+                }),
+              ),
+            ),
+          ]),
+          if (_cat == 'ielts') ...[
+            const SizedBox(height: 8),
+            PremiumDropdown<String?>(
+              label: 'IELTS skill',
+              icon: Icons.workspace_premium_rounded,
+              value: _skill,
+              items: [
+                (null, 'All skills', Icons.apps_rounded),
+                for (final e in ieltsSkills.entries) (e.key, e.value.$1, e.value.$2),
+              ],
+              onChanged: (v) => setState(() {
+                _skill = v;
+                _page = 0;
+              }),
+            ),
+          ],
           const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: Text(
+                filtered.isEmpty
+                    ? 'No documents${q.isEmpty ? '' : ' for "${_q.trim()}"'}'
+                    : 'Showing ${page * _pageSize + 1}–${page * _pageSize + items.length} of ${filtered.length}${q.isEmpty ? '' : ' for "${_q.trim()}"'}',
+                style: TextStyle(fontWeight: FontWeight.w700, color: mutedText(context)),
+              ),
+            ),
+            if (q.isNotEmpty)
+              TextButton(
+                onPressed: () => setState(() {
+                  _search.clear();
+                  _q = '';
+                  _page = 0;
+                }),
+                child: const Text('Clear'),
+              ),
+          ]),
+          _Pager(page: page, pages: pages, onPage: (p) => setState(() => _page = p)),
+          const SizedBox(height: 6),
           if (_error != null) AppCard(child: Text(_error!)),
           if (_items == null && _error == null) const LoadingRow('Loading the library…'),
-          if (_items != null && items.isEmpty)
+          if (_items != null && (_items!.isEmpty))
             AppCard(
               child: Text(
                 admin
-                    ? 'No documents yet. Tap "Upload PDF" to add a note verbale, press conference transcript or speech. '
+                    ? 'No documents yet. Tap "Upload PDF" to add IELTS material, vocabulary, notes verbales, grammar, diplomatic documents or general knowledge. '
                         'Upload only material you have the right to share with learners.'
-                    : 'No documents here yet. The administrator will add notes verbales, press conferences, speeches and more.',
+                    : 'No documents here yet. The administrator will add material soon.',
                 style: TextStyle(color: mutedText(context), height: 1.4),
               ),
             ),
           for (final it in items) _tile(it, admin),
+          if (pages > 1) _Pager(page: page, pages: pages, onPage: (p) => setState(() => _page = p)),
         ],
       ],
     );
@@ -238,7 +353,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${it['title']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-              Text('${cat.$1}${it['pages'] != null ? ' · ${it['pages']} pages' : ''}', style: TextStyle(fontSize: 12.5, color: mutedText(context))),
+              Text('${libraryTypeLabel(it)}${it['pages'] != null ? ' · ${it['pages']} pages' : ''}', style: TextStyle(fontSize: 12.5, color: mutedText(context))),
               if (admin)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -270,7 +385,8 @@ class _UploadForm extends StatefulWidget {
 class _UploadFormState extends State<_UploadForm> {
   late final _title = TextEditingController(text: widget.fileName.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').replaceAll(RegExp(r'[_-]+'), ' '));
   final _desc = TextEditingController();
-  String _cat = 'note_verbale';
+  String _cat = 'diplomatic';
+  String _skill = 'reading';
 
   @override
   void dispose() {
@@ -294,6 +410,20 @@ class _UploadFormState extends State<_UploadForm> {
             items: [for (final e in libraryCategories.entries) DropdownMenuItem(value: e.key, child: Text(e.value.$1))],
             onChanged: (v) => setState(() => _cat = v ?? 'other'),
           ),
+          if (_cat == 'ielts') ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: _skill,
+              decoration: const InputDecoration(labelText: 'IELTS skill'),
+              items: [for (final e in ieltsSkills.entries) DropdownMenuItem(value: e.key, child: Text(e.value.$1))],
+              onChanged: (v) => setState(() => _skill = v ?? 'reading'),
+            ),
+          ],
+          if (_cat == 'general' || _cat == 'other')
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('Words from this document will also appear in the Hangman game.', style: TextStyle(fontSize: 12, color: mutedText(context))),
+            ),
           const SizedBox(height: 8),
           TextField(controller: _desc, maxLength: 600, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Note for learners (optional)')),
           const SizedBox(height: 4),
@@ -304,7 +434,7 @@ class _UploadFormState extends State<_UploadForm> {
             onPressed: () {
               final t = _title.text.trim();
               if (t.isEmpty) return;
-              Navigator.pop(context, (t, _cat, _desc.text.trim()));
+              Navigator.pop(context, (t, _cat, _cat == 'ielts' ? _skill : null, _desc.text.trim()));
             },
             child: const Text('Upload and build lesson'),
           ),
@@ -399,12 +529,11 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
     if (it == null) {
       return PremiumPage(title: 'Library', children: [_error != null ? AppCard(child: Text(_error!)) : const LoadingRow('Opening…')]);
     }
-    final cat = libraryCategories[it['category']] ?? libraryCategories['other']!;
     final lesson = it['lesson'] is Map ? Map<String, dynamic>.from(it['lesson'] as Map) : null;
     final tabs = const [('lesson', 'Lesson'), ('vocab', 'Vocabulary'), ('quiz', 'Quiz'), ('speaking', 'Speaking'), ('text', 'Full text')];
     return PremiumPage(
       title: '${it['title']}',
-      subtitle: '${cat.$1}${it['pages'] != null ? ' · ${it['pages']} pages' : ''}',
+      subtitle: '${libraryTypeLabel(it)}${it['pages'] != null ? ' · ${it['pages']} pages' : ''}',
       children: [
         if (admin)
           AppCard(
@@ -510,7 +639,7 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
                         teacher: 'professional',
                         level: 'advanced',
                         accent: ref.read(appProvider).data.profile.accent,
-                        scenario: 'Practice based on the document "${it['title']}" (${libraryCategories[it['category']]?.$1 ?? 'document'}). Task: ${sp['prompt']}',
+                        scenario: 'Practice based on the document "${it['title']}" (${libraryTypeLabel(it)}). Task: ${sp['prompt']}',
                       ),
                     ),
                     icon: const Icon(Icons.record_voice_over_rounded),
@@ -580,11 +709,52 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
           ],
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: () => context.push('/diplomacy/writing?kind=${it['category'] == 'note_verbale' ? 'note' : 'statement'}'),
+            onPressed: () => context.push(it['category'] == 'ielts' && it['subcategory'] == 'writing'
+                ? '/ielts/writing'
+                : '/diplomacy/writing?kind=${it['category'] == 'note_verbale' ? 'note' : 'statement'}'),
             icon: const Icon(Icons.edit_note_rounded),
             label: const Text('Write your own version'),
           ),
         ];
     }
+  }
+}
+
+class _Pager extends StatelessWidget {
+  const _Pager({required this.page, required this.pages, required this.onPage});
+  final int page, pages;
+  final ValueChanged<int> onPage;
+  @override
+  Widget build(BuildContext context) {
+    if (pages <= 1) return const SizedBox.shrink();
+    final start = max(0, min(page - 2, pages - 5));
+    final end = min(start + 5, pages);
+    Widget btn(Widget child, int? target, {bool on = false}) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Material(
+            color: on ? null : (isDark(context) ? const Color(0xFF142039) : Colors.white),
+            borderRadius: BorderRadius.circular(12),
+            child: Ink(
+              decoration: on ? BoxDecoration(gradient: Premium.button, borderRadius: BorderRadius.circular(12)) : null,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: target == null ? null : () => onPage(target),
+                child: SizedBox(
+                  width: 38,
+                  height: 38,
+                  child: Center(child: DefaultTextStyle.merge(style: TextStyle(color: on ? Colors.white : null, fontWeight: FontWeight.w700), child: child)),
+                ),
+              ),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        btn(Icon(Icons.chevron_left_rounded, color: page == 0 ? Colors.grey : null), page == 0 ? null : page - 1),
+        for (var p = start; p < end; p++) btn(Text('${p + 1}'), p, on: p == page),
+        btn(Icon(Icons.chevron_right_rounded, color: page >= pages - 1 ? Colors.grey : null), page >= pages - 1 ? null : page + 1),
+      ]),
+    );
   }
 }

@@ -149,6 +149,10 @@ await expectErr('admin cannot change request email', `update password_reset_requ
 console.log('Library');
 const F = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/note-verbale.pdf';
 await expectOk('admin adds a library item', `insert into library_items (title, category, file_path) values ('Note verbale template', 'note_verbale', '${F}')`);
+await expectOk('IELTS item with a skill', `insert into library_items (title, category, subcategory, file_path) values ('Reading test', 'ielts', 'reading', 'cccccccc-cccc-cccc-cccc-cccccccccccc/r.pdf')`);
+await expectErr('skill only for IELTS', `insert into library_items (title, category, subcategory, file_path) values ('x', 'grammar', 'reading', 'dddddddd-dddd-dddd-dddd-dddddddddddd/g.pdf')`, /subcategory_only_for_ielts/);
+await expectErr('unknown type rejected', `insert into library_items (title, category, file_path) values ('x', 'press_conference', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/p.pdf')`, /category_check/);
+await expectOk('remove test IELTS item', `delete from library_items where category='ielts'`);
 await expectErr('cannot publish before processing', `update library_items set published = true`, /publish_only_ready/);
 await expectErr('bad file path rejected', `insert into library_items (title, file_path) values ('x', '../etc/passwd')`, /check/);
 await expectOk('admin marks ready and publishes', `update library_items set status='ready', published=true`);

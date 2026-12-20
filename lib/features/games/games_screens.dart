@@ -1,0 +1,824 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/services/backend.dart';
+import '../../core/theme/app_colors.dart';
+import '../../data/app_controller.dart';
+import '../../data/content/diplomacy_content.dart';
+import '../../data/content/english_content.dart';
+import '../../data/fresh.dart';
+import '../../data/models.dart';
+import '../../shared/widgets/common.dart';
+import '../../shared/widgets/premium.dart';
+import '../diplomacy/diplomacy_hub.dart' show cleanQuestions;
+
+/// Facts used in the Diplomacy Knowledge quiz (stable, well-established facts).
+const diplomacyFacts = <(String, List<String>, int)>[
+  ('In which year was the United Nations founded?', ['1919', '1945', '1955', '1961'], 1),
+  ('Where was the UN Charter signed?', ['New York', 'Geneva', 'San Francisco', 'London'], 2),
+  ('Where are the UN headquarters?', ['Geneva', 'New York', 'Vienna', 'Paris'], 1),
+  ('How many members does the UN Security Council have?', ['5', '10', '15', '193'], 2),
+  ('How many permanent members does the Security Council have?', ['3', '5', '7', '10'], 1),
+  ('How many Member States does the United Nations have?', ['150', '178', '193', '201'], 2),
+  ('How many votes does each Member State have in the General Assembly?', ['One', 'It depends on population', 'Two', 'It depends on budget contributions'], 0),
+  ('Where does the International Court of Justice sit?', ['The Hague', 'Brussels', 'Geneva', 'Strasbourg'], 0),
+  ('How many Sustainable Development Goals are there?', ['8', '12', '17', '21'], 2),
+  ('In which year were the Sustainable Development Goals adopted?', ['2000', '2010', '2015', '2020'], 2),
+  ('How many official languages does the United Nations have?', ['Two', 'Four', 'Six', 'Eight'], 2),
+  ('In which year was ASEAN founded?', ['1955', '1967', '1975', '1999'], 1),
+  ('In which city was ASEAN founded?', ['Jakarta', 'Bangkok', 'Manila', 'Kuala Lumpur'], 1),
+  ('Where is the ASEAN Secretariat?', ['Jakarta', 'Singapore', 'Phnom Penh', 'Bangkok'], 0),
+  ('When did Cambodia join ASEAN?', ['1967', '1984', '1999', '2004'], 2),
+  ('When did Cambodia become a member of the United Nations?', ['1945', '1955', '1970', '1993'], 1),
+  ('In which year was the World Trade Organization established?', ['1947', '1975', '1995', '2001'], 2),
+  ('Where are the WTO headquarters?', ['Geneva', 'New York', 'Brussels', 'Washington, D.C.'], 0),
+  ('In which year did Cambodia join the WTO?', ['1995', '1999', '2004', '2010'], 2),
+  ('Where is UNESCO headquartered?', ['Rome', 'Paris', 'Vienna', 'Nairobi'], 1),
+  ('Which treaty sets the main rules for diplomatic missions and immunities?', ['Vienna Convention on Diplomatic Relations (1961)', 'Treaty of Versailles (1919)', 'Geneva Convention (1949)', 'Paris Agreement (2015)'], 0),
+  ('The IMF and the World Bank were created at which conference?', ['Yalta', 'Bretton Woods', 'Potsdam', 'Bandung'], 1),
+  ('What is ASEAN\'s motto?', ['Unity in Diversity', 'One Vision, One Identity, One Community', 'Peace and Prosperity', 'Together We Rise'], 1),
+  ('Who appoints the UN Secretary-General?', ['The Security Council alone', 'The General Assembly, on the recommendation of the Security Council', 'The International Court of Justice', 'A vote of all citizens'], 1),
+  ('A diplomat declared "persona non grata" must usually…', ['receive a medal', 'leave the host country', 'become an ambassador', 'sign a treaty'], 1),
+];
+
+const quizModes = [
+  ('vocab', 'English Vocabulary', Icons.abc_rounded, Color(0xFF2F7BFF)),
+  ('dictionary', 'Diplomatic Dictionary', Icons.menu_book_rounded, Color(0xFF7B4FE0)),
+  ('khmer', 'Khmer ↔ English', Icons.translate_rounded, Color(0xFF0FA3B1)),
+  ('facts', 'Diplomacy Knowledge', Icons.public_rounded, Color(0xFF1F9D57)),
+  ('library', 'Library questions', Icons.local_library_rounded, Color(0xFF0E7C86)),
+  ('mixed', 'Mixed challenge', Icons.shuffle_rounded, Color(0xFFE0442B)),
+];
+
+const hangmanSources = [
+  ('dictionary', 'Diplomatic Dictionary', Icons.menu_book_rounded, Color(0xFF7B4FE0)),
+  ('vocab', 'English Vocabulary', Icons.abc_rounded, Color(0xFF2F7BFF)),
+  ('general', 'Library: General Knowledge', Icons.public_rounded, Color(0xFF1F9D57)),
+  ('other', 'Library: Others', Icons.folder_rounded, Color(0xFF0E7C86)),
+];
+
+/// Published library lessons of the given types (signed-in only).
+Future<List<Map<String, dynamic>>> _libraryLessons(List<String> categories) async {
+  if (!Backend.signedIn) return const [];
+  try {
+    final rows = await Supabase.instance.client
+        .from('library_items')
+        .select('title,category,lesson')
+        .inFilter('category', categories)
+        .eq('published', true)
+        .eq('status', 'ready');
+    return [for (final r in rows) if (r['lesson'] is Map) Map<String, dynamic>.from(r)];
+  } catch (_) {
+    return const [];
+  }
+}
+
+// ===========================================================================
+
+class GamesScreen extends ConsumerWidget {
+  const GamesScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = ref.watch(appProvider).data;
+    int best(String k) => int.tryParse(d.drafts['game.$k'] ?? '') ?? 0;
+    return PremiumPage(
+      title: 'Games',
+      subtitle: 'Strengthen your English and diplomatic knowledge',
+      children: [
+        _GameBanner(
+          title: 'Quiz',
+          subtitle: 'Beat the clock: 10 questions, 3 hearts',
+          colors: const [Color(0xFF2F7BFF), Color(0xFF6A3DF0)],
+          icon: Icons.quiz_rounded,
+          stat: 'Best ${best('quiz.best')} pts',
+        ),
+        const SizedBox(height: 10),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.6,
+          children: [
+            for (final (id, label, icon, color) in quizModes)
+              _ModeTile(label: label, icon: icon, color: color, sub: 'Best ${best('quiz.best.$id')}', onTap: () => context.push('/games/quiz/$id')),
+          ],
+        ),
+        const SizedBox(height: 18),
+        _GameBanner(
+          title: 'Hangman',
+          subtitle: 'Guess the word from the clue before the bridge falls',
+          colors: const [Color(0xFF1F2933), Color(0xFF3E4C59)],
+          icon: Icons.spellcheck_rounded,
+          stat: 'Best streak ${best('hangman.best')}',
+        ),
+        const SizedBox(height: 10),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.6,
+          children: [
+            for (final (id, label, icon, color) in hangmanSources)
+              _ModeTile(label: label, icon: icon, color: color, sub: 'Best streak ${best('hangman.best.$id')}', onTap: () => context.push('/games/hangman/$id')),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text('Library modes use documents the administrator publishes in Library Resources (General Knowledge and Others for Hangman).',
+            style: TextStyle(fontSize: 12, color: mutedText(context))),
+      ],
+    );
+  }
+}
+
+class _GameBanner extends StatelessWidget {
+  const _GameBanner({required this.title, required this.subtitle, required this.colors, required this.icon, required this.stat});
+  final String title, subtitle, stat;
+  final List<Color> colors;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(children: [
+          Icon(icon, color: Colors.white, size: 42),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+              Text(subtitle, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            ]),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(14)),
+            child: Text(stat, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
+        ]),
+      );
+}
+
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({required this.label, required this.icon, required this.color, required this.sub, required this.onTap});
+  final String label, sub;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => AppCard(
+        padding: const EdgeInsets.all(12),
+        onTap: onTap,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            CircleAvatar(radius: 16, backgroundColor: color.withValues(alpha: 0.14), child: Icon(icon, color: color, size: 18)),
+            const Spacer(),
+            Icon(Icons.play_arrow_rounded, color: color),
+          ]),
+          const Spacer(),
+          Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, height: 1.15)),
+          Text(sub, style: TextStyle(fontSize: 11.5, color: mutedText(context))),
+        ]),
+      );
+}
+
+// ===========================================================================
+// Quiz
+
+class _Q {
+  _Q(this.q, this.options, this.answer, this.tag);
+  final String q;
+  final List<String> options;
+  final int answer;
+  final String tag;
+}
+
+_Q _choice(Random r, String q, String correct, List<String> pool, String tag) {
+  final wrong = ([...pool]..remove(correct)..shuffle(r)).toSet().where((x) => x != correct).take(3).toList();
+  final opts = [correct, ...wrong]..shuffle(r);
+  return _Q(q, opts, opts.indexOf(correct), tag);
+}
+
+List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? rnd}) {
+  final r = rnd ?? Random();
+  List<_Q> vocab() => [
+        for (final w in englishWords) _choice(r, 'Which word means: "${w.meaning}"?', w.word, [for (final x in englishWords) x.word], 'Vocabulary'),
+      ];
+  List<_Q> dict() => [
+        for (final t in dipTerms) _choice(r, t.def, t.term, [for (final x in dipTerms) if (x.cat == t.cat || r.nextBool()) x.term], t.cat.label),
+      ];
+  List<_Q> khmer() => [
+        for (final t in dipTerms)
+          r.nextBool()
+              ? _choice(r, 'What is the Khmer for "${t.term}"?', t.km, [for (final x in dipTerms) x.km], 'Khmer')
+              : _choice(r, 'Which English term means "${t.km}"?', t.term, [for (final x in dipTerms) x.term], 'Khmer'),
+      ];
+  List<_Q> facts() => [
+        for (final (q, o, a) in diplomacyFacts)
+          () {
+            final opts = [...o]..shuffle(r);
+            return _Q(q, opts, opts.indexOf(o[a]), 'Knowledge');
+          }(),
+      ];
+  List<_Q> lib() => [
+        for (final q in libraryQs)
+          () {
+            final opts = [...(q['options'] as List<String>)];
+            final correct = opts[q['answer'] as int];
+            opts.shuffle(r);
+            return _Q(q['q'] as String, opts, opts.indexOf(correct), 'Library');
+          }(),
+      ];
+  final all = switch (mode) {
+    'vocab' => vocab(),
+    'dictionary' => dict(),
+    'khmer' => khmer(),
+    'facts' => facts(),
+    'library' => lib(),
+    _ => [...vocab(), ...dict(), ...khmer(), ...facts(), ...lib()],
+  };
+  return (all..shuffle(r)).where((q) => q.options.length >= 2 && q.answer >= 0).take(10).toList();
+}
+
+class QuizGameScreen extends ConsumerStatefulWidget {
+  const QuizGameScreen({super.key, required this.mode});
+  final String mode;
+  @override
+  ConsumerState<QuizGameScreen> createState() => _QuizGameScreenState();
+}
+
+class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
+  static const _seconds = 15;
+  List<_Q>? _qs;
+  int _i = 0, _score = 0, _hearts = 3, _streak = 0, _left = _seconds;
+  int? _picked;
+  bool _over = false;
+  Timer? _timer;
+  final _wrong = <_Q>[];
+  final _start = DateTime.now();
+
+  String get _label => quizModes.firstWhere((m) => m.$1 == widget.mode, orElse: () => quizModes.last).$2;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    var libQs = <Map<String, dynamic>>[];
+    if (widget.mode == 'library' || widget.mode == 'mixed') {
+      final docs = await _libraryLessons(const ['general', 'other', 'diplomatic', 'note_verbale', 'vocabulary', 'grammar', 'ielts']);
+      libQs = [for (final d in docs) ...cleanQuestions((d['lesson'] as Map)['quiz'])];
+    }
+    if (!mounted) return;
+    setState(() => _qs = buildQuiz(widget.mode, libQs));
+    _tick();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _tick() {
+    _timer?.cancel();
+    _left = _seconds;
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted || _picked != null || _over) return;
+      setState(() => _left--);
+      if (_left <= 0) _answer(-1);
+    });
+  }
+
+  void _answer(int i) {
+    if (_picked != null || _qs == null) return;
+    final q = _qs![_i];
+    final right = i == q.answer;
+    setState(() {
+      _picked = i;
+      if (right) {
+        _streak++;
+        _score += 10 + _left + (_streak >= 3 ? 5 : 0);
+      } else {
+        _streak = 0;
+        _hearts--;
+        _wrong.add(q);
+      }
+    });
+    Future.delayed(const Duration(milliseconds: 1100), () {
+      if (!mounted) return;
+      if (_hearts <= 0 || _i + 1 >= _qs!.length) {
+        _finish();
+      } else {
+        setState(() {
+          _i++;
+          _picked = null;
+        });
+        _tick();
+      }
+    });
+  }
+
+  void _finish() {
+    _timer?.cancel();
+    setState(() => _over = true);
+    final ctrl = ref.read(appProvider.notifier);
+    final d = ctrl.data;
+    for (final k in ['quiz.best', 'quiz.best.${widget.mode}']) {
+      if (_score > (int.tryParse(d.drafts['game.$k'] ?? '') ?? 0)) ctrl.setDraft('game.$k', '$_score');
+    }
+    final correct = _i + 1 - _wrong.length;
+    ctrl.completeActivity(lang: Lang.en, skill: 'vocabulary', label: 'Game · Quiz · $_label', start: _start, score: correct.toDouble(), max: (_i + 1).toDouble(), source: ScoreSource.objective);
+  }
+
+  void _restart() {
+    setState(() {
+      _qs = null;
+      _i = 0;
+      _score = 0;
+      _hearts = 3;
+      _streak = 0;
+      _picked = null;
+      _over = false;
+      _wrong.clear();
+    });
+    _init();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final qs = _qs;
+    return PremiumPage(
+      title: 'Quiz · $_label',
+      header: qs == null || qs.isEmpty || _over
+          ? null
+          : Row(children: [
+              for (var h = 0; h < 3; h++) Icon(h < _hearts ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: const Color(0xFFFF5A5F)),
+              const Spacer(),
+              _chip(Icons.star_rounded, '$_score'),
+              const SizedBox(width: 8),
+              _chip(Icons.local_fire_department_rounded, '$_streak'),
+              const SizedBox(width: 8),
+            ]),
+      children: [
+        if (qs == null) const LoadingRow('Preparing questions…'),
+        if (qs != null && qs.isEmpty)
+          AppCard(
+            child: Text(
+              widget.mode == 'library'
+                  ? 'No library questions yet. Sign in, and when the administrator publishes documents, their quizzes appear here.'
+                  : 'No questions available.',
+              style: TextStyle(color: mutedText(context)),
+            ),
+          ),
+        if (qs != null && qs.isNotEmpty && !_over) ..._question(qs[_i], qs.length),
+        if (_over) ..._results(),
+      ],
+    );
+  }
+
+  Widget _chip(IconData icon, String t) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [Icon(icon, color: AppColors.amber, size: 18), const SizedBox(width: 4), Text(t, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))]),
+      );
+
+  List<Widget> _question(_Q q, int total) => [
+        Row(children: [
+          Text('Question ${_i + 1} of $total', style: const TextStyle(fontWeight: FontWeight.w700)),
+          const Spacer(),
+          TagPill(q.tag, filled: false),
+        ]),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: _left / _seconds,
+            minHeight: 8,
+            color: _left <= 5 ? AppColors.error : AppColors.blue,
+            backgroundColor: AppColors.blue.withValues(alpha: 0.12),
+          ),
+        ),
+        const SizedBox(height: 14),
+        AppCard(child: Text(q.q, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, height: 1.35))),
+        const SizedBox(height: 12),
+        for (var o = 0; o < q.options.length; o++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: _picked == null
+                  ? (isDark(context) ? const Color(0xFF142039) : Colors.white)
+                  : (o == q.answer ? AppColors.success.withValues(alpha: 0.18) : (o == _picked ? AppColors.error.withValues(alpha: 0.18) : (isDark(context) ? const Color(0xFF142039) : Colors.white))),
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: _picked == null ? () => _answer(o) : null,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(children: [
+                    CircleAvatar(radius: 14, backgroundColor: AppColors.blue.withValues(alpha: 0.12), child: Text(String.fromCharCode(65 + o), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue))),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(q.options[o], style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600))),
+                    if (_picked != null && o == q.answer) const Icon(Icons.check_circle_rounded, color: AppColors.success),
+                    if (_picked != null && o == _picked && o != q.answer) const Icon(Icons.cancel_rounded, color: AppColors.error),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        if (_picked == -1) const Text("Time's up!", textAlign: TextAlign.center, style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w800)),
+      ];
+
+  List<Widget> _results() {
+    final best = int.tryParse(ref.read(appProvider).data.drafts['game.quiz.best.${widget.mode}'] ?? '') ?? _score;
+    return [
+      AppCard(
+        gradient: Premium.gradient,
+        child: Column(children: [
+          const Icon(Icons.emoji_events_rounded, color: AppColors.amber, size: 56),
+          Text('$_score points', style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+          Text(_hearts <= 0 ? 'Out of hearts' : 'Round complete', style: const TextStyle(color: Colors.white70)),
+          const SizedBox(height: 6),
+          Text('Best: $best', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+        ]),
+      ),
+      if (_wrong.isNotEmpty) ...[
+        const SectionTitle('Review'),
+        for (final q in _wrong)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: AppCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(q.q, style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text('Answer: ${q.options[q.answer]}', style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+          ),
+      ],
+      const SizedBox(height: 10),
+      GradientButton(label: 'Play again', icon: Icons.replay_rounded, onPressed: _restart),
+    ];
+  }
+}
+
+// ===========================================================================
+// Hangman
+
+class HangWord {
+  const HangWord(this.answer, this.clue);
+  final String answer;
+  final String clue;
+}
+
+/// Upper-cases an answer and rejects anything with characters we cannot type.
+String? cleanAnswer(String raw) {
+  final a = raw.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
+  if (a.length < 3 || a.length > 24) return null;
+  if (!RegExp(r"^[A-Z][A-Z '\-]*[A-Z]$").hasMatch(a)) return null;
+  return a;
+}
+
+List<HangWord> builtInWords(String source) => switch (source) {
+      'vocab' => [
+          for (final w in englishWords)
+            if (cleanAnswer(w.word) case final a?) HangWord(a, w.meaning),
+        ],
+      _ => [
+          for (final t in dipTerms)
+            if (cleanAnswer(t.term) case final a?) HangWord(a, t.def),
+        ],
+    };
+
+class HangmanScreen extends ConsumerStatefulWidget {
+  const HangmanScreen({super.key, required this.source});
+  final String source;
+  @override
+  ConsumerState<HangmanScreen> createState() => _HangmanScreenState();
+}
+
+class _HangmanScreenState extends ConsumerState<HangmanScreen> {
+  static const _lives = 7;
+  List<HangWord>? _words;
+  HangWord? _w;
+  final Set<String> _guessed = {};
+  int _wrong = 0, _streak = 0, _hints = 3;
+  bool _done = false;
+  final _start = DateTime.now();
+  int _solved = 0;
+
+  late final AppController _ctrl;
+
+  String get _pool => 'game.hangman.${widget.source}';
+  bool get _library => widget.source == 'general' || widget.source == 'other';
+  String get _label => hangmanSources.firstWhere((s) => s.$1 == widget.source, orElse: () => hangmanSources.first).$2;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = ref.read(appProvider.notifier);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    if (_solved > 0) {
+      final ctrl = _ctrl, start = _start, n = _solved, label = _label;
+      Future.microtask(() => ctrl.completeActivity(lang: Lang.en, skill: 'vocabulary', label: 'Game · Hangman · $label · $n words', start: start));
+    }
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    var words = <HangWord>[];
+    if (_library) {
+      final docs = await _libraryLessons([widget.source]);
+      for (final d in docs) {
+        for (final h in ((d['lesson'] as Map)['hangman'] as List? ?? const [])) {
+          if (h is Map && h['answer'] is String && h['clue'] is String) {
+            final a = cleanAnswer(h['answer'] as String);
+            final clue = (h['clue'] as String).trim();
+            if (a != null && clue.isNotEmpty && !clue.toUpperCase().contains(a)) words.add(HangWord(a, clue));
+          }
+        }
+      }
+    } else {
+      words = builtInWords(widget.source);
+    }
+    if (!mounted) return;
+    setState(() => _words = words);
+    if (words.isNotEmpty) _next();
+  }
+
+  void _next() {
+    final seen = ref.read(appProvider).data.seen[_pool] ?? const [];
+    final (picked, _) = pickFresh(_words!, seen, (w) => w.answer);
+    setState(() {
+      _w = picked.isEmpty ? _words![Random().nextInt(_words!.length)] : picked[Random().nextInt(min(3, picked.length))];
+      _guessed.clear();
+      _wrong = 0;
+      _done = false;
+    });
+  }
+
+  bool _isLetter(String c) => RegExp('[A-Z]').hasMatch(c);
+  bool get _won => _w != null && _w!.answer.split('').where(_isLetter).every(_guessed.contains);
+
+  void _guess(String c) {
+    if (_done || _guessed.contains(c) || _w == null) return;
+    setState(() {
+      _guessed.add(c);
+      if (!_w!.answer.contains(c)) _wrong++;
+    });
+    if (_won) {
+      _end(true);
+    } else if (_wrong >= _lives) {
+      _end(false);
+    }
+  }
+
+  void _hint() {
+    if (_hints <= 0 || _done || _w == null) return;
+    final missing = _w!.answer.split('').where((c) => _isLetter(c) && !_guessed.contains(c)).toSet().toList();
+    if (missing.isEmpty) return;
+    setState(() {
+      _hints--;
+      _guessed.add(missing[Random().nextInt(missing.length)]);
+    });
+    if (_won) _end(true);
+  }
+
+  void _end(bool won) {
+    final ctrl = ref.read(appProvider.notifier);
+    setState(() {
+      _done = true;
+      _streak = won ? _streak + 1 : 0;
+      if (won) _solved++;
+    });
+    ctrl.markSeen(_pool, [_w!.answer]);
+    final d = ctrl.data;
+    for (final k in ['hangman.best', 'hangman.best.${widget.source}']) {
+      if (_streak > (int.tryParse(d.drafts['game.$k'] ?? '') ?? 0)) ctrl.setDraft('game.$k', '$_streak');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final words = _words;
+    final w = _w;
+    return Scaffold(
+      backgroundColor: const Color(0xFF2B2D2F),
+      body: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
+            child: Row(children: [
+              IconButton(onPressed: () => context.pop(), icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20)),
+              Expanded(child: Text(_label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700))),
+              _pill(Icons.local_fire_department_rounded, '$_streak', AppColors.amber),
+              const SizedBox(width: 8),
+              _pill(Icons.favorite_rounded, '×${_lives - _wrong}', const Color(0xFFFF5A5F)),
+            ]),
+          ),
+          if (words == null) const Expanded(child: Center(child: CircularProgressIndicator(color: Colors.white))),
+          if (words != null && words.isEmpty)
+            Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Text(
+                    _library
+                        ? (Backend.signedIn
+                            ? 'No words yet. When the administrator publishes ${widget.source == 'general' ? 'General Knowledge' : 'Others'} documents in Library Resources, their words appear here.'
+                            : 'Sign in to play with words from Library Resources.')
+                        : 'No words available.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70, fontSize: 16, height: 1.4),
+                  ),
+                ),
+              ),
+            ),
+          if (w != null) ...[
+            SizedBox(
+              height: 220,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  flex: 5,
+                  child: CustomPaint(painter: _BridgePainter(lives: _lives, wrong: _wrong, won: _done && _won), child: const SizedBox.expand()),
+                ),
+                Expanded(
+                  flex: 5,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 16, 16, 0),
+                    child: SingleChildScrollView(
+                      child: Text(w.clue, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, height: 1.35, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 14,
+                children: [
+                  for (final c in w.answer.split(''))
+                    if (c == ' ')
+                      const SizedBox(width: 18)
+                    else
+                      SizedBox(
+                        width: 26,
+                        child: Column(children: [
+                          Text(
+                            !_isLetter(c) || _guessed.contains(c) || _done ? c : ' ',
+                            style: TextStyle(
+                              color: _done && !_guessed.contains(c) && _isLetter(c) ? const Color(0xFFFF8A80) : Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Container(height: 3, color: const Color(0xFF34C46E)),
+                        ]),
+                      ),
+                ],
+              ),
+            ),
+            if (_done)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(children: [
+                  Text(_won ? 'Well done!' : 'The answer was ${w.answer}',
+                      textAlign: TextAlign.center, style: TextStyle(color: _won ? const Color(0xFF34C46E) : const Color(0xFFFF8A80), fontSize: 20, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(onPressed: _next, icon: const Icon(Icons.arrow_forward_rounded), label: const Text('Next word')),
+                ]),
+              ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: GridView.count(
+                crossAxisCount: 7,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                childAspectRatio: 1.05,
+                children: [
+                  for (final c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''))
+                    InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: _done || _guessed.contains(c) ? null : () => _guess(c),
+                      child: Center(
+                        child: Text(
+                          c,
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w600,
+                            color: !_guessed.contains(c) ? Colors.white : (w.answer.contains(c) ? const Color(0xFF34C46E) : Colors.white24),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                _round(Icons.lightbulb_rounded, 'Hint ($_hints)', const Color(0xFFF5A623), _hints > 0 && !_done ? _hint : null),
+                _round(Icons.skip_next_rounded, 'Skip', const Color(0xFF2F7BFF), () {
+                  if (!_done) setState(() => _streak = 0);
+                  _next();
+                }),
+              ]),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget _pill(IconData icon, String t, Color c) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [Icon(icon, color: c, size: 18), const SizedBox(width: 4), Text(t, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))]),
+      );
+
+  Widget _round(IconData icon, String label, Color c, VoidCallback? onTap) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Material(
+          color: onTap == null ? Colors.white12 : c,
+          shape: const CircleBorder(),
+          child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(width: 56, height: 56, child: Icon(icon, color: Colors.white, size: 28))),
+        ),
+        const SizedBox(height: 4),
+        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+      ]);
+}
+
+/// Chalk-style stick figure on a plank bridge. Each wrong guess removes a
+/// plank; when all are gone the figure falls.
+class _BridgePainter extends CustomPainter {
+  _BridgePainter({required this.lives, required this.wrong, required this.won});
+  final int lives, wrong;
+  final bool won;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final chalk = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 3
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    final y = size.height * 0.78;
+    final left = 12.0, right = size.width - 4;
+    final w = (right - left) / lives;
+    final remaining = lives - wrong;
+    for (var i = 0; i < lives; i++) {
+      final x = left + i * w;
+      final gone = i >= remaining;
+      final p = Paint()
+        ..color = gone ? Colors.white12 : Colors.white
+        ..strokeWidth = 2.5
+        ..style = PaintingStyle.stroke;
+      canvas.drawRect(Rect.fromLTWH(x + 2, y, w - 4, 12), p);
+      if (!gone) canvas.drawLine(Offset(x + w / 2, y + 2), Offset(x + w / 2, y + 10), p..strokeWidth = 1.5);
+    }
+    // Figure stands on the last remaining plank, or falls.
+    final fallen = remaining <= 0;
+    final fx = fallen ? left + w * 0.6 : left + w * (max(remaining, 1) - 0.5);
+    final feet = fallen ? size.height + 30 : y - 2;
+    canvas.save();
+    if (fallen) {
+      canvas.translate(fx, feet - 40);
+      canvas.rotate(0.9);
+      canvas.translate(-fx, -(feet - 40));
+    }
+    final head = Offset(fx, feet - 78);
+    canvas.drawCircle(head, 13, Paint()..color = Colors.white);
+    // cap
+    canvas.drawArc(Rect.fromCircle(center: head.translate(0, -2), radius: 14), pi, pi, true, Paint()..color = const Color(0xFFE0442B));
+    canvas.drawRect(Rect.fromLTWH(head.dx - 2, head.dy - 6, 20, 5), Paint()..color = const Color(0xFFE0442B));
+    canvas.drawLine(head.translate(0, 13), Offset(fx, feet - 32), chalk);
+    final arms = won ? -26.0 : 10.0;
+    canvas.drawLine(Offset(fx, feet - 56), Offset(fx - 16, feet - 56 + arms), chalk);
+    canvas.drawLine(Offset(fx, feet - 56), Offset(fx + 16, feet - 56 + arms), chalk);
+    canvas.drawLine(Offset(fx, feet - 32), Offset(fx - 12, feet), chalk);
+    canvas.drawLine(Offset(fx, feet - 32), Offset(fx + 12, feet), chalk);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _BridgePainter old) => old.wrong != wrong || old.won != won;
+}

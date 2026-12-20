@@ -329,3 +329,51 @@ class TagPill extends StatelessWidget {
         child: Text(text, style: TextStyle(color: filled ? Colors.white : color, fontWeight: FontWeight.w700, fontSize: 12.5)),
       );
 }
+
+/// Rounded white dropdown with a small label, used for filters.
+class PremiumDropdown<T> extends StatelessWidget {
+  const PremiumDropdown({super.key, required this.label, required this.icon, required this.value, required this.items, required this.onChanged});
+  final String label;
+  final IconData icon;
+  final T value;
+  final List<(T, String, IconData)> items;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDark(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF142039) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: dark ? const Color(0xFF24324F) : const Color(0xFFE1E9F7)),
+        boxShadow: [BoxShadow(color: const Color(0xFF0E2A5E).withValues(alpha: 0.06), blurRadius: 10, offset: const Offset(0, 3))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: mutedText(context))),
+        DropdownButtonHideUnderline(
+          child: DropdownButton<T>(
+            value: value,
+            isExpanded: true,
+            isDense: true,
+            borderRadius: BorderRadius.circular(16),
+            icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF2F7BFF)),
+            items: [
+              for (final (v, text, ic) in items)
+                DropdownMenuItem<T>(
+                  value: v,
+                  child: Row(children: [
+                    Icon(ic, size: 18, color: const Color(0xFF2F7BFF)),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
+                  ]),
+                ),
+            ],
+            onChanged: (v) => onChanged(v as T),
+          ),
+        ),
+      ]),
+    );
+  }
+}

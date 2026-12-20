@@ -15,15 +15,15 @@ const MAX_STORED = 60_000;
 const MAX_FOR_AI = 20_000;
 
 const CATEGORY: Record<string, string> = {
+  ielts: "IELTS Academic practice material",
+  vocabulary: "vocabulary list or glossary",
   note_verbale: "note verbale (third-person diplomatic note)",
-  press_conference: "press conference transcript or statement",
-  speech: "speech or formal statement",
-  policy_brief: "policy brief",
-  letter: "formal diplomatic letter",
-  report: "report",
-  treaty: "treaty or agreement text",
+  grammar: "English grammar material",
+  diplomatic: "diplomatic document (e.g. press conference, speech, statement, letter, report or agreement)",
+  general: "general knowledge material",
   other: "document",
 };
+const SKILL: Record<string, string> = { reading: "Reading", writing: "Writing", speaking: "Speaking", listening: "Listening" };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
     if (!UUID.test(id)) return errorResponse("bad_request", "Invalid item.", 400);
 
     const db = adminClient();
-    const { data: item, error } = await db.from("library_items").select("id,title,category,description,file_path").eq("id", id).single();
+    const { data: item, error } = await db.from("library_items").select("id,title,category,subcategory,description,file_path").eq("id", id).single();
     if (error || !item) return errorResponse("bad_request", "Library item not found.", 404);
     await db.from("library_items").update({ status: "processing", error: null }).eq("id", id);
 
@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
       return await fail("No text found. The PDF may be a scanned image; please upload a text-based PDF.");
     }
 
-    const kind = CATEGORY[item.category] ?? "document";
+    const kind = (CATEGORY[item.category] ?? "document") + (item.subcategory ? ` (IELTS ${SKILL[item.subcategory] ?? ""})` : "");
     const system =
       "You are FluentMe's Diplomatic English teacher. Turn a document uploaded by the administrator into a British English lesson for B1–C1 learners " +
       "(Cambodian diplomats and students). Use ONLY the document: do not invent facts, names, dates or quotations, and do not attribute anything the document does not say. " +
@@ -98,7 +98,8 @@ Deno.serve(async (req) => {
       `"key_phrases":[{"phrase":string,"use":string}] (6-10 formal set phrases from the document),` +
       `"vocabulary":[{"term":string,"meaning":string,"khmer":string}] (8-12 terms),` +
       `"quiz":[{"q":string,"options":[string],"answer":number (0-based),"explanation":string}] (5 questions about structure, language and content),` +
-      `"speaking":[{"prompt":string,"model_answer":string}] (3 speaking tasks, e.g. read a section aloud, explain the purpose, role-play delivering it)}`;
+      `"speaking":[{"prompt":string,"model_answer":string}] (3 speaking tasks, e.g. read a section aloud, explain the purpose, role-play delivering it),` +
+      `"hangman":[{"answer":string (a key word or short name from the document, letters and spaces only, 3-20 characters),"clue":string (a short clue in English that does not contain the answer)}] (12-20 items, facts must come from the document)}`;
 
     let lesson: Obj | null = null;
     for (let attempt = 0; attempt < 2 && !lesson; attempt++) {

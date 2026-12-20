@@ -13,6 +13,7 @@ import '../../features/auth/sign_in_screen.dart';
 import '../../features/chinese/characters_screen.dart';
 import '../../features/chinese/course_screens.dart';
 import '../../features/english/pronunciation_screen.dart';
+import '../../features/games/games_screens.dart';
 import '../../features/library/library_screens.dart';
 import '../../features/chinese/pinyin_basics_screen.dart';
 import '../../features/chinese/pinyin_trainer_screen.dart';
@@ -86,6 +87,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/chinese/course', builder: (_, _) => const ChineseCourseScreen()),
       GoRoute(path: '/chinese/lesson/:id', builder: (_, s) => CourseLessonScreen(id: s.pathParameters['id']!)),
       GoRoute(path: '/pronunciation', builder: (_, _) => const PronunciationScreen()),
+      GoRoute(path: '/games', builder: (_, _) => const GamesScreen()),
+      GoRoute(path: '/games/quiz/:mode', builder: (_, s) => QuizGameScreen(mode: s.pathParameters['mode']!)),
+      GoRoute(path: '/games/hangman/:source', builder: (_, s) => HangmanScreen(source: s.pathParameters['source']!)),
       GoRoute(path: '/library', builder: (_, _) => const LibraryScreen()),
       GoRoute(path: '/library/:id', builder: (_, s) => LibraryItemScreen(id: s.pathParameters['id']!)),
       GoRoute(path: '/friend', builder: (_, _) => const FriendScreen()),
