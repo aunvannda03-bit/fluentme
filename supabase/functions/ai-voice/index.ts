@@ -38,7 +38,9 @@ Deno.serve(async (req) => {
     }
 
     const body = {
-      contents: [{ parts: [{ text: `Say this in a warm, natural, friendly voice with a gentle British accent, at a calm, slightly slow pace:\n\n${text}` }] }],
+      // Only the words to speak: a style instruction here gets read aloud by
+      // some speech models. Pace is set by the app's playback speed.
+      contents: [{ parts: [{ text }] }],
       generationConfig: {
         responseModalities: ["AUDIO"],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] } } },
