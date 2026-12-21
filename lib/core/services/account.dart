@@ -136,3 +136,73 @@ final summarySyncProvider = Provider<void>((ref) {
   }, fireImmediately: true);
   ref.onDispose(() => timer?.cancel());
 });
+
+
+/// Private cloud backup of everything on this phone, per account.
+/// On sign-in the backup is restored when this phone has no history yet (a
+/// new install) or the backup is newer; after that, changes are saved to the
+/// cloud a few seconds after they happen. Only the owner can read it.
+final backupSyncProvider = Provider<void>((ref) {
+  if (!Backend.ready) return;
+  Timer? timer;
+  String? readyFor; // user id whose backup has been checked
+  var busy = false;
+
+  Future<void> push() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null || readyFor != user.id) return;
+    try {
+      await Supabase.instance.client.from('user_backups').upsert({
+        'user_id': user.id,
+        'data': ref.read(appProvider.notifier).exportAll(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    } catch (_) {
+      // Offline: try again on the next change.
+    }
+  }
+
+  Future<void> pull(String userId) async {
+    if (busy) return;
+    busy = true;
+    try {
+      final ctrl = ref.read(appProvider.notifier);
+      final row = await Supabase.instance.client.from('user_backups').select('data').eq('user_id', userId).maybeSingle();
+      final remote = row?['data'];
+      final owner = ctrl.ownerId;
+      final otherAccount = owner != null && owner != userId;
+      if (remote is Map) {
+        final r = Map<String, dynamic>.from(remote);
+        final remoteUpdated = (r['_updated'] as num?)?.toInt() ?? 0;
+        if (otherAccount || !ctrl.hasLocalHistory || remoteUpdated > ctrl.localUpdated) {
+          await ctrl.restoreAll(r);
+        }
+      } else if (otherAccount && ctrl.hasLocalHistory) {
+        // This phone holds another account's data: never copy it into this
+        // account's backup.
+        return;
+      }
+      await ctrl.setOwner(userId);
+      readyFor = userId;
+      await push();
+    } catch (_) {
+      // Could not reach the server: allow saving next time we can.
+    } finally {
+      busy = false;
+    }
+  }
+
+  ref.listen(appProvider, (_, _) {
+    timer?.cancel();
+    timer = Timer(const Duration(seconds: 6), push);
+  });
+  ref.listen(authUserProvider, (prev, next) {
+    final id = next.value?.id;
+    if (id == null) {
+      readyFor = null;
+    } else if (prev?.value?.id != id) {
+      pull(id);
+    }
+  }, fireImmediately: true);
+  ref.onDispose(() => timer?.cancel());
+});

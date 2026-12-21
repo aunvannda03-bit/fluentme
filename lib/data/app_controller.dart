@@ -29,6 +29,40 @@ class AppController extends Notifier<AppState> {
   static const _kDone = 'fm.done';
   static const _kDrafts = 'fm.drafts';
   static const _kSeen = 'fm.seen';
+  static const _kUpdated = 'fm.updated';
+  static const _backupKeys = [_kProfile, _kEn, _kZh, _kIelts, _kHsk, _kDone, _kDrafts, _kSeen];
+
+  /// Account whose data this phone holds (set after the first cloud sync).
+  String? get ownerId => _prefs.getString('fm.owner');
+  Future<void> setOwner(String id) => _prefs.setString('fm.owner', id);
+
+  /// When local data last changed (ms since epoch), 0 if never.
+  int get localUpdated => _prefs.getInt(_kUpdated) ?? 0;
+
+  /// Whether this phone has real learning data (not just a fresh install).
+  bool get hasLocalHistory =>
+      data.en.log.isNotEmpty || data.zh.log.isNotEmpty || (data.drafts['friend.history'] ?? '').length > 10 || data.en.custom.isNotEmpty;
+
+  /// Everything stored on this phone, for the private cloud backup.
+  Map<String, Object?> exportAll() => {
+        for (final k in _backupKeys) k: _read(k),
+        '_updated': localUpdated,
+      };
+
+  /// Replaces local data with a cloud backup.
+  Future<void> restoreAll(Map<String, dynamic> backup) async {
+    for (final k in _backupKeys) {
+      final v = backup[k];
+      if (v == null) {
+        await _prefs.remove(k);
+      } else {
+        await _prefs.setString(k, jsonEncode(v));
+      }
+    }
+    final u = backup['_updated'];
+    await _prefs.setInt(_kUpdated, u is num ? u.toInt() : DateTime.now().millisecondsSinceEpoch);
+    state = AppState(_load(), state.revision + 1);
+  }
 
   SharedPreferences get _prefs => ref.read(prefsProvider);
 
@@ -97,6 +131,7 @@ class AppController extends Notifier<AppState> {
       };
       if (value != null) _prefs.setString(p, jsonEncode(value));
     }
+    _prefs.setInt(_kUpdated, DateTime.now().millisecondsSinceEpoch);
     state = AppState(d, state.revision + 1);
   }
 

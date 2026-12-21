@@ -18,6 +18,7 @@ class FluentMeApp extends ConsumerWidget {
     final router = ref.watch(routerProvider);
     final mode = ref.watch(appProvider.select((s) => s.data.profile.darkMode));
     ref.watch(summarySyncProvider);
+    ref.watch(backupSyncProvider);
 
     // Smooth sign-in: when a learner signs in (password or Google), adopt
     // their name, skip onboarding if needed and go straight to Home.

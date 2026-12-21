@@ -146,6 +146,16 @@ await expectVal('admin sees learner minutes', `select en_minutes_total from publ
 await expectVal('admin sees reset request', `select email from password_reset_requests`, 'bob@example.com');
 await expectOk('admin closes request', `update password_reset_requests set status='done', handled_at=now()`);
 await expectErr('admin cannot change request email', `update password_reset_requests set email='x@y.z'`, /permission denied/);
+console.log('Backups');
+await db.exec(as(A));
+await expectOk('learner saves a backup', `insert into user_backups (data) values ('{"fm.profile":{"name":"A"}}')`);
+await expectOk('learner updates own backup', `update user_backups set data='{"x":1}', updated_at=now()`);
+await db.exec(as(B));
+await expectVal('other learner cannot see it', `select count(*) from user_backups`, 0);
+await expectErr('cannot write a backup for someone else', `insert into user_backups (user_id, data) values ('${A}', '{}')`, /row-level security/);
+await db.exec(as(ADM));
+await expectVal('admin cannot read learner backups', `select count(*) from user_backups`, 0);
+await db.exec(`reset role;`);
 console.log('Library');
 const F = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/note-verbale.pdf';
 await expectOk('admin adds a library item', `insert into library_items (title, category, file_path) values ('Note verbale template', 'note_verbale', '${F}')`);

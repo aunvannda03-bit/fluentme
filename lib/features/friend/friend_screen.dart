@@ -74,6 +74,20 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
   final _input = TextEditingController();
   final _start = DateTime.now();
   int _turns = 0;
+  bool _warnedVoice = false;
+
+  void _reloadFromStore() {
+    try {
+      final h = jsonDecode(_ctrl.data.drafts[_kHistory] ?? '[]');
+      final m = jsonDecode(_ctrl.data.drafts[_kMemory] ?? '[]');
+      setState(() {
+        _history
+          ..clear()
+          ..addAll([if (h is List) for (final x in h) ?_Msg.fromJson(x)]);
+        _memory = [if (m is List) for (final x in m) if (x is String) x];
+      });
+    } catch (_) {}
+  }
 
   FriendPersona? get _persona => personaOf(_ctrl.data);
   String get _lang => _ctrl.data.drafts[_kLang] == 'km' ? 'km' : 'en';
@@ -229,6 +243,10 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
       if (!mounted) return;
       setState(() => _phase = _Phase.speaking);
       var ok = _lang != 'km' && voiceMode(d) != 'device' && await _natural.speak(reply, male: p.male, speed: d.profile.speechRate * 0.95);
+      if (!ok && !_warnedVoice && voiceMode(d) != 'device' && _lang != 'km' && _natural.lastError != null && mounted) {
+        _warnedVoice = true;
+        showMessage(context, 'Natural voice unavailable (${_natural.lastError}). Using your phone\'s voice.');
+      }
       if (!ok && mounted) ok = await _tts.speakAs(reply, locale: _lang == 'km' ? 'km-KH' : d.profile.accent, male: p.male, rate: d.profile.speechRate);
       if (!mounted) return;
       if (!ok) {
@@ -407,6 +425,10 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
   Widget build(BuildContext context) {
     final ai = ref.watch(aiServiceProvider);
     ref.watch(appProvider.select((s) => s.data.drafts[_kLang]));
+    // A cloud backup restored after sign-in brings back earlier conversations.
+    ref.listen(appProvider.select((s) => s.data.drafts[_kHistory]), (prev, next) {
+      if (!_live && _phase == _Phase.idle && next != prev) _reloadFromStore();
+    });
     if (_choosing || _persona == null) return _picker();
     final p = _persona!;
     final lastReply = _history.where((m) => !m.user).map((m) => m.text).lastOrNull;

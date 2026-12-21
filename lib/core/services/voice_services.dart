@@ -37,9 +37,21 @@ class NaturalVoice {
   final Map<String, String> _cache = {};
   Completer<void>? _stopped;
 
+  /// Why the last attempt fell back to the phone voice (null if it worked).
+  String? lastError;
+
   Future<bool> speak(String text, {required bool male, double speed = 1.0}) async {
     final t = text.trim();
-    if (t.isEmpty || t.length > 1200 || !Backend.signedIn) return false;
+    if (t.isEmpty) return true;
+    if (!Backend.signedIn) {
+      lastError = 'sign in to use natural voices';
+      return false;
+    }
+    if (t.length > 1200) {
+      lastError = 'text too long';
+      return false;
+    }
+    lastError = null;
     try {
       await stop();
       final stopped = _stopped = Completer<void>();
@@ -48,9 +60,12 @@ class NaturalVoice {
       if (path == null) {
         final res = await Supabase.instance.client.functions
             .invoke('ai-voice', body: {'text': t, 'voice': male ? 'male' : 'female'})
-            .timeout(const Duration(seconds: 70));
+            .timeout(const Duration(seconds: 30));
         final data = res.data;
-        if (data is! Map || data['audio'] is! String) return false;
+        if (data is! Map || data['audio'] is! String) {
+          lastError = 'no audio returned';
+          return false;
+        }
         if (stopped.isCompleted) return true;
         final dir = await getTemporaryDirectory();
         final f = File('${dir.path}/fm_voice_$key.wav');
@@ -66,7 +81,16 @@ class NaturalVoice {
       unawaited(_player.play());
       await Future.any([done, stopped.future]).timeout(const Duration(minutes: 3), onTimeout: () {});
       return true;
-    } catch (_) {
+    } on FunctionException catch (e) {
+      final d = e.details;
+      final err = d is Map ? d['error'] : null;
+      lastError = err is Map && err['message'] is String ? err['message'] as String : 'server error ${e.status}';
+      return false;
+    } on TimeoutException {
+      lastError = 'the natural voice took too long';
+      return false;
+    } catch (e) {
+      lastError = 'playback failed';
       return false;
     }
   }

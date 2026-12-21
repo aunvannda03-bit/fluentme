@@ -103,4 +103,22 @@ jobs:
             echo "Gemini model $model -> HTTP $status"
             echo "$res" | head -n -1 | jq -r '.choices[0].message.content // .error.message // .' | head -c 400; echo
             [ "$status" = "200" ] || { echo "::error::Gemini request failed (check GEMINI_API_KEY / AI_MODEL)"; exit 1; }
+            # Natural voice check (informational: never fails the deploy).
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$SUPABASE_URL/functions/v1/ai-voice")
+            echo "ai-voice without sign-in -> HTTP $code (401 expected)"
+            tts=$(curl -s "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200" -H "x-goog-api-key: $GEMINI_API_KEY" \
+              | jq -r '[.models[]?.name | select(test("tts"))] | join(" ")')
+            echo "TTS models for this key: ${tts:-none}"
+            for m in $tts; do
+              m=${m#models/}
+              tb=$(jq -n '{contents:[{parts:[{text:"Hello, this is a test."}]}], generationConfig:{responseModalities:["AUDIO"],
+                speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:"Kore"}}}}}')
+              r=$(curl -s -w '\n%{http_code}' "https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent" \
+                -H "x-goog-api-key: $GEMINI_API_KEY" -H 'Content-Type: application/json' -d "$tb")
+              st=$(echo "$r" | tail -1)
+              size=$(echo "$r" | head -n -1 | jq -r '.candidates[0].content.parts[0].inlineData.data // "" | length')
+              echo "TTS $m -> HTTP $st, audio base64 length $size"
+              [ "$st" = "200" ] || echo "$r" | head -n -1 | jq -r '.error.message // empty' | head -c 300
+              echo
+            done
           fi
