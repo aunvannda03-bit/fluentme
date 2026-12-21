@@ -86,7 +86,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
   Future<void> _speak(String text) async {
     final d = _ctrl.data;
     final mode = voiceMode(d);
-    if (mode != 'device' && await _natural.speak(text, male: mode == 'male', speed: d.profile.speechRate * 0.95)) return;
+    if (mode != 'device' && await _natural.speak(text, male: mode == 'male', speed: d.profile.speechRate)) return;
     if (!mounted) return;
     final ok = await _tts.speak(text, Lang.en, rate: d.profile.speechRate, accent: _cfg.accent);
     if (!ok && mounted) showVoiceHelp(context, Lang.en);

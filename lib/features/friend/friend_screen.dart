@@ -169,7 +169,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
       setState(() => _heard = t);
       // Send automatically after a short pause, like a real conversation.
       _silence?.cancel();
-      if (t.trim().isNotEmpty) _silence = Timer(const Duration(milliseconds: 1700), _endOfTurn);
+      if (t.trim().isNotEmpty) _silence = Timer(const Duration(milliseconds: 1300), _endOfTurn);
     }, accent: accent, localeId: _lang == 'km' ? 'km_KH' : null);
     if (!ok && mounted) {
       setState(() {
@@ -242,7 +242,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
       _save();
       if (!mounted) return;
       setState(() => _phase = _Phase.speaking);
-      var ok = _lang != 'km' && voiceMode(d) != 'device' && await _natural.speak(reply, male: p.male, speed: d.profile.speechRate * 0.95);
+      var ok = _lang != 'km' && voiceMode(d) != 'device' && await _natural.speak(reply, male: p.male, speed: d.profile.speechRate);
       if (!ok && !_warnedVoice && voiceMode(d) != 'device' && _lang != 'km' && _natural.lastError != null && mounted) {
         _warnedVoice = true;
         showMessage(context, 'Natural voice unavailable (${_natural.lastError}). Using your phone\'s voice.');

@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
     // One retry if the model's reply is not valid JSON of the right shape.
     let result: Record<string, unknown> | null = null;
     for (let attempt = 0; attempt < 2 && !result; attempt++) {
-      const text = await callModel({ system: spec.system, user: spec.user, maxTokens: spec.maxTokens, webSearch: spec.webSearch });
+      const text = await callModel({ system: spec.system, user: spec.user, maxTokens: spec.maxTokens, webSearch: spec.webSearch, fast: spec.fast });
       const parsed = parseJsonObject(text);
       if (parsed && spec.validate(parsed)) result = parsed;
     }

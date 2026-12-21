@@ -9,6 +9,8 @@ export interface AiRequest {
   user: string;
   maxTokens?: number;
   webSearch?: boolean;
+  /// Prefer a faster model (short, conversational replies).
+  fast?: boolean;
 }
 
 export class ProviderError extends Error {
@@ -55,11 +57,25 @@ async function callOpenAi(req: AiRequest): Promise<string> {
   const key = requireEnv("OPENAI_API_KEY");
   const base = (Deno.env.get("OPENAI_BASE_URL") ?? "https://api.openai.com/v1").replace(/\/$/, "");
   const gemini = base.includes("generativelanguage.googleapis.com");
+  const normal = Deno.env.get("AI_MODEL") ?? (gemini ? "gemini-flash-latest" : "gpt-4.1");
+  if (req.fast && gemini) {
+    const fastModel = Deno.env.get("AI_FAST_MODEL") ?? "gemini-flash-lite-latest";
+    try {
+      return await openAiCall(base, key, gemini, fastModel, req);
+    } catch (e) {
+      // Fast model unavailable for this key: use the normal one.
+      if (!(e instanceof ProviderError) || ![400, 403, 404].includes(e.status)) throw e;
+    }
+  }
+  return await openAiCall(base, key, gemini, normal, req);
+}
+
+async function openAiCall(base: string, key: string, gemini: boolean, model: string, req: AiRequest): Promise<string> {
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
     body: JSON.stringify({
-      model: Deno.env.get("AI_MODEL") ?? (gemini ? "gemini-flash-latest" : "gpt-4.1"),
+      model,
       // Gemini models reason before answering and that counts towards the
       // token budget, so keep reasoning low and allow more room.
       max_tokens: (req.maxTokens ?? 2000) * (gemini ? 3 : 1),

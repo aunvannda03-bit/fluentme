@@ -223,7 +223,7 @@ class ProfileScreen extends ConsumerWidget {
               if (v == null) return;
               ctrl.setDraft('voice.mode', v == 'female' ? null : v);
               const sample = 'Hello! This is how I will sound when we practise together.';
-              final ok = v != 'device' && await ref.read(naturalVoiceProvider).speak(sample, male: v == 'male', speed: p.speechRate * 0.95);
+              final ok = v != 'device' && await ref.read(naturalVoiceProvider).speak(sample, male: v == 'male', speed: p.speechRate);
               if (!ok) {
                 await ref.read(ttsProvider).speak(sample, Lang.en, rate: p.speechRate, accent: p.accent);
                 if (v != 'device' && context.mounted) showMessage(context, 'Natural voice unavailable right now (sign in and check your connection). Using the phone voice.');

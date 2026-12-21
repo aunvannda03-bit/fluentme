@@ -8,6 +8,7 @@ export interface TaskSpec {
   user: string;
   maxTokens: number;
   webSearch?: boolean;
+  fast?: boolean;
   validate: (v: Record<string, unknown>) => boolean;
 }
 
@@ -433,6 +434,7 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
       const convo = h.map((m) => `${(m as Input).role === "learner" ? (user || "User") : name}: ${str((m as Input).text, 1000)}`).join("\n");
       return {
         maxTokens: 500,
+        fast: true,
         system:
           `${SAFE} You are ${name}, ${male ? "a calm, thoughtful and encouraging male friend" : "a warm, cheerful and caring female friend"} inside the FluentMe app, talking by voice. ` +
           `You are an AI companion, not a human; if asked, say so honestly and kindly. ` +

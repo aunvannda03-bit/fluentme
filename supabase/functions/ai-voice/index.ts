@@ -5,7 +5,7 @@
 // Returns { "audio": base64 WAV, "mime": "audio/wav" } spoken by a natural
 // Gemini voice, slowly and clearly. Counts against the daily AI quota.
 import { adminClient, authenticate } from "../_shared/auth.ts";
-import { GeminiError, generate, pcmToWav, toBase64, ttsModelCandidates } from "../_shared/gemini_native.ts";
+import { GeminiError, generate, pcmToWav, toBase64, trimPcm, ttsModelCandidates } from "../_shared/gemini_native.ts";
 import { ConfigError, corsHeaders, errorResponse, json } from "../_shared/http.ts";
 
 const DAILY_LIMIT = Number(Deno.env.get("AI_DAILY_LIMIT") ?? "80");
@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
         working = model;
         const pcm = Uint8Array.from(atob(data.data), (c) => c.charCodeAt(0));
         const rate = Number(/rate=(\d+)/.exec(data.mimeType ?? "")?.[1] ?? "24000");
-        return json({ audio: toBase64(pcmToWav(pcm, rate)), mime: "audio/wav" });
+        return json({ audio: toBase64(pcmToWav(trimPcm(pcm, rate), rate)), mime: "audio/wav" });
       } catch (e) {
         if (e instanceof GeminiError) {
           lastError = `${e.status}`;

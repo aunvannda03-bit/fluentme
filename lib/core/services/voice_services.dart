@@ -60,7 +60,7 @@ class NaturalVoice {
   }
 
   Future<String?> _fetch(String part, bool male, bool first) async {
-    final key = 'v2${male ? 'm' : 'f'}${part.hashCode}';
+    final key = 'v3${male ? 'm' : 'f'}${part.hashCode}';
     final cached = _cache[key];
     if (cached != null) return cached;
     final res = await Supabase.instance.client.functions
@@ -116,7 +116,8 @@ class NaturalVoice {
       if (path == null) return i > 0; // first part failed: let the caller use the phone voice
       try {
         await _player.setFilePath(path);
-        await _player.setSpeed((speed * 0.92).clamp(0.7, 1.2));
+        // Speed 1.0 keeps the voice untouched; time-stretching adds artefacts.
+        await _player.setSpeed((speed - 1).abs() < 0.05 ? 1.0 : speed.clamp(0.7, 1.2));
         final done = _player.processingStateStream.firstWhere((s) => s == ProcessingState.completed);
         unawaited(_player.play());
         await Future.any([done, stopped.future]).timeout(const Duration(minutes: 2), onTimeout: () {});
