@@ -473,6 +473,8 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
                 const SizedBox(height: 18),
                 if (_phase == _Phase.listening)
                   _caption(_heard.isEmpty ? (_lang == 'km' ? 'និយាយមកចុះ…' : 'Go ahead, I\'m listening…') : _heard, you: true)
+                else if (_phase == _Phase.thinking)
+                  _caption(_history.isNotEmpty && _history.last.user ? _history.last.text : '…', you: true)
                 else if (lastReply != null)
                   _caption(lastReply, you: false)
                 else

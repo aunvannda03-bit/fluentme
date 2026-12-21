@@ -1,5 +1,7 @@
 // POST /functions/v1/ai-voice
-// Body: { "text": string (max 1200 chars), "voice": "female" | "male" }
+// Body: { "text": string (max 1200 chars), "voice": "female" | "male",
+//         "first": boolean (first part of an utterance; only that one counts
+//         against the daily quota, as the app sends long replies in parts) }
 // Returns { "audio": base64 WAV, "mime": "audio/wav" } spoken by a natural
 // Gemini voice, slowly and clearly. Counts against the daily AI quota.
 import { adminClient, authenticate } from "../_shared/auth.ts";
@@ -18,8 +20,10 @@ Deno.serve(async (req) => {
     if (!auth) return errorResponse("unauthenticated", "Please sign in again.", 401);
     let text = "";
     let voice = "female";
+    let first = true;
     try {
       const body = await req.json();
+      first = body?.first !== false;
       text = typeof body?.text === "string" ? body.text.trim().slice(0, 1200) : "";
       voice = body?.voice === "male" ? "male" : "female";
     } catch {
@@ -27,12 +31,14 @@ Deno.serve(async (req) => {
     }
     if (!text) return errorResponse("bad_request", "Nothing to say.", 400);
 
-    const { data: allowed, error: quotaError } = await adminClient().rpc("consume_ai_quota", { p_user: auth.user.id, p_limit: DAILY_LIMIT });
-    if (quotaError) throw quotaError;
-    if (allowed !== true) return errorResponse("quota_exceeded", "You've reached today's AI limit.", 429);
+    if (first) {
+      const { data: allowed, error: quotaError } = await adminClient().rpc("consume_ai_quota", { p_user: auth.user.id, p_limit: DAILY_LIMIT });
+      if (quotaError) throw quotaError;
+      if (allowed !== true) return errorResponse("quota_exceeded", "You've reached today's AI limit.", 429);
+    }
 
     const body = {
-      contents: [{ parts: [{ text: `Read this aloud in a warm, natural voice with a gentle British accent, slowly and clearly, with natural pauses, like a patient teacher talking to a learner:\n\n${text}` }] }],
+      contents: [{ parts: [{ text: `Say this in a warm, natural, friendly voice with a gentle British accent, at a calm, slightly slow pace:\n\n${text}` }] }],
       generationConfig: {
         responseModalities: ["AUDIO"],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] } } },
@@ -42,7 +48,7 @@ Deno.serve(async (req) => {
     let lastError = "";
     for (const model of models) {
       try {
-        const out = await generate(model, body, 60_000);
+        const out = await generate(model, body, 25_000);
         const parts = ((out.candidates as { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[] | undefined)?.[0]?.content?.parts) ?? [];
         const data = parts.find((p) => p.inlineData?.data)?.inlineData;
         if (!data?.data) {

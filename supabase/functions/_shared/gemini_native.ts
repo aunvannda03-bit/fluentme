@@ -44,8 +44,9 @@ export async function ttsModelCandidates(): Promise<string[]> {
     if (res.ok) {
       const j = await res.json() as { models?: { name?: string }[] };
       const found = (j.models ?? []).map((m) => (m.name ?? "").replace(/^models\//, "")).filter((n) => n.includes("tts"));
-      // Prefer "flash" (faster, cheaper), then the rest.
-      found.sort((a, b) => Number(b.includes("flash")) - Number(a.includes("flash")) || b.localeCompare(a));
+      // Fastest first: "lite", then "flash", newest version first.
+      const rank = (n: string) => (n.includes("lite") ? 2 : 0) + (n.includes("flash") ? 1 : 0) - (n.includes("preview") ? 0.5 : 0);
+      found.sort((a, b) => rank(b) - rank(a) || b.localeCompare(a));
       ttsModels = [...new Set([...found, ...fallback])];
       return ttsModels;
     }

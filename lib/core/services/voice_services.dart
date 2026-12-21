@@ -40,6 +40,45 @@ class NaturalVoice {
   /// Why the last attempt fell back to the phone voice (null if it worked).
   String? lastError;
 
+  /// Splits text into short parts: the first is one sentence so playback
+  /// starts quickly; later parts are up to ~220 characters.
+  static List<String> splitForSpeech(String text) {
+    final sentences = RegExp(r'[^.!?…]+[.!?…]+["”’)]*\s*|[^.!?…]+$').allMatches(text).map((m) => m.group(0)!.trim()).where((x) => x.isNotEmpty).toList();
+    if (sentences.isEmpty) return [text];
+    final parts = <String>[sentences.first];
+    var cur = '';
+    for (final x in sentences.skip(1)) {
+      if (cur.isNotEmpty && cur.length + x.length > 220) {
+        parts.add(cur);
+        cur = x;
+      } else {
+        cur = cur.isEmpty ? x : '$cur $x';
+      }
+    }
+    if (cur.isNotEmpty) parts.add(cur);
+    return parts;
+  }
+
+  Future<String?> _fetch(String part, bool male, bool first) async {
+    final key = '${male ? 'm' : 'f'}${part.hashCode}';
+    final cached = _cache[key];
+    if (cached != null) return cached;
+    final res = await Supabase.instance.client.functions
+        .invoke('ai-voice', body: {'text': part, 'voice': male ? 'male' : 'female', 'first': first})
+        .timeout(const Duration(seconds: 25));
+    final data = res.data;
+    if (data is! Map || data['audio'] is! String) {
+      lastError = 'no audio returned';
+      return null;
+    }
+    final dir = await getTemporaryDirectory();
+    final f = File('${dir.path}/fm_voice_$key.wav');
+    await f.writeAsBytes(base64Decode(data['audio'] as String));
+    _cache[key] = f.path;
+    if (_cache.length > 60) _cache.remove(_cache.keys.first);
+    return f.path;
+  }
+
   Future<bool> speak(String text, {required bool male, double speed = 1.0}) async {
     final t = text.trim();
     if (t.isEmpty) return true;
@@ -47,52 +86,47 @@ class NaturalVoice {
       lastError = 'sign in to use natural voices';
       return false;
     }
-    if (t.length > 1200) {
+    if (t.length > 1500) {
       lastError = 'text too long';
       return false;
     }
     lastError = null;
-    try {
-      await stop();
-      final stopped = _stopped = Completer<void>();
-      final key = '${male ? 'm' : 'f'}${t.hashCode}';
-      var path = _cache[key];
-      if (path == null) {
-        final res = await Supabase.instance.client.functions
-            .invoke('ai-voice', body: {'text': t, 'voice': male ? 'male' : 'female'})
-            .timeout(const Duration(seconds: 30));
-        final data = res.data;
-        if (data is! Map || data['audio'] is! String) {
-          lastError = 'no audio returned';
-          return false;
-        }
-        if (stopped.isCompleted) return true;
-        final dir = await getTemporaryDirectory();
-        final f = File('${dir.path}/fm_voice_$key.wav');
-        await f.writeAsBytes(base64Decode(data['audio'] as String));
-        path = f.path;
-        _cache[key] = path;
-        if (_cache.length > 30) _cache.remove(_cache.keys.first);
+    await stop();
+    final stopped = _stopped = Completer<void>();
+    final parts = splitForSpeech(t);
+    // Ask for every part at once; play each as soon as it is ready.
+    final pending = [for (final (i, p) in parts.indexed) _fetch(p, male, i == 0)];
+    for (final f in pending) {
+      f.ignore();
+    }
+    for (var i = 0; i < pending.length; i++) {
+      String? path;
+      try {
+        path = await pending[i];
+      } on FunctionException catch (e) {
+        final d = e.details;
+        final err = d is Map ? d['error'] : null;
+        lastError = err is Map && err['message'] is String ? err['message'] as String : 'server error ${e.status}';
+      } on TimeoutException {
+        lastError = 'the natural voice took too long';
+      } catch (_) {
+        lastError = 'network error';
       }
       if (stopped.isCompleted) return true;
-      await _player.setFilePath(path);
-      await _player.setSpeed(speed.clamp(0.75, 1.2));
-      final done = _player.processingStateStream.firstWhere((s) => s == ProcessingState.completed);
-      unawaited(_player.play());
-      await Future.any([done, stopped.future]).timeout(const Duration(minutes: 3), onTimeout: () {});
-      return true;
-    } on FunctionException catch (e) {
-      final d = e.details;
-      final err = d is Map ? d['error'] : null;
-      lastError = err is Map && err['message'] is String ? err['message'] as String : 'server error ${e.status}';
-      return false;
-    } on TimeoutException {
-      lastError = 'the natural voice took too long';
-      return false;
-    } catch (e) {
-      lastError = 'playback failed';
-      return false;
+      if (path == null) return i > 0; // first part failed: let the caller use the phone voice
+      try {
+        await _player.setFilePath(path);
+        await _player.setSpeed(speed.clamp(0.75, 1.2));
+        final done = _player.processingStateStream.firstWhere((s) => s == ProcessingState.completed);
+        unawaited(_player.play());
+        await Future.any([done, stopped.future]).timeout(const Duration(minutes: 2), onTimeout: () {});
+      } catch (_) {
+        lastError = 'playback failed';
+        return i > 0;
+      }
+      if (stopped.isCompleted) return true;
     }
+    return true;
   }
 
   Future<void> stop() async {

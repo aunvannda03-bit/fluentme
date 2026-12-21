@@ -10,6 +10,7 @@ import 'package:fluentme/data/fresh.dart';
 import 'package:fluentme/data/content/chinese_course.dart';
 import 'package:fluentme/data/content/diplomacy_content.dart';
 import 'package:fluentme/features/english/pronunciation_screen.dart';
+import 'package:fluentme/core/services/voice_services.dart';
 import 'package:fluentme/data/content/grammar_test.dart';
 import 'package:fluentme/features/games/games_screens.dart';
 import 'package:fluentme/features/ielts/ielts_exam_screen.dart';
@@ -296,6 +297,13 @@ void main() {
       expect(buildQuiz('mixed', const [], count: 50), hasLength(50));
       expect(buildQuiz('facts', const [], count: 50), hasLength(50));
       expect(buildQuiz('vocab', const [], count: 50), hasLength(50));
+    });
+
+    test('speech is split so the first sentence plays first', () {
+      final parts = NaturalVoice.splitForSpeech('Hello there! How was your day? I hope work was not too tiring. Tell me more.');
+      expect(parts.first, 'Hello there!');
+      expect(parts.join(' '), 'Hello there! How was your day? I hope work was not too tiring. Tell me more.');
+      expect(NaturalVoice.splitForSpeech('No punctuation here'), ['No punctuation here']);
     });
 
     test('plan focus swaps English items and keeps 30 minutes', () {

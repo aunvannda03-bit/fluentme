@@ -113,11 +113,12 @@ jobs:
               m=${m#models/}
               tb=$(jq -n '{contents:[{parts:[{text:"Hello, this is a test."}]}], generationConfig:{responseModalities:["AUDIO"],
                 speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:"Kore"}}}}}')
+              t0=$(date +%s.%N)
               r=$(curl -s -w '\n%{http_code}' "https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent" \
                 -H "x-goog-api-key: $GEMINI_API_KEY" -H 'Content-Type: application/json' -d "$tb")
               st=$(echo "$r" | tail -1)
               size=$(echo "$r" | head -n -1 | jq -r '.candidates[0].content.parts[0].inlineData.data // "" | length')
-              echo "TTS $m -> HTTP $st, audio base64 length $size"
+              echo "TTS $m -> HTTP $st, audio base64 length $size, $(echo "$(date +%s.%N) - $t0" | bc) s"
               [ "$st" = "200" ] || echo "$r" | head -n -1 | jq -r '.error.message // empty' | head -c 300
               echo
             done
