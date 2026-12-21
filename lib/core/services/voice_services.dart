@@ -60,7 +60,7 @@ class NaturalVoice {
   }
 
   Future<String?> _fetch(String part, bool male, bool first) async {
-    final key = 'v3${male ? 'm' : 'f'}${part.hashCode}';
+    final key = 'v4${male ? 'm' : 'f'}${part.hashCode}';
     final cached = _cache[key];
     if (cached != null) return cached;
     final res = await Supabase.instance.client.functions

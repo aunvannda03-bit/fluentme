@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/services/ai_service.dart';
+import '../../core/services/screen_awake.dart';
 import '../../core/services/voice_services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/app_controller.dart';
@@ -39,6 +40,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
   String _live = '';
   String? _tip;
   int _turns = 0;
+  final _awake = ScreenAwake();
 
   FluencyConfig get _cfg => widget.config;
 
@@ -61,6 +63,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
 
   @override
   void dispose() {
+    _awake.release();
     _pulse.dispose();
     _tts.stop();
     _natural.stop();
@@ -84,6 +87,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
   String get _lastReply => _session.messages.where((m) => !m.fromLearner).map((m) => m.text).lastOrNull ?? '';
 
   Future<void> _speak(String text) async {
+    _awake.activity();
     final d = _ctrl.data;
     final mode = voiceMode(d);
     if (mode != 'device' && await _natural.speak(text, male: mode == 'male', speed: d.profile.speechRate)) return;
@@ -94,6 +98,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
 
   Future<void> _mic() async {
     if (_busy) return;
+    _awake.activity();
     if (_listening) {
       final text = (await _speech.stop()).trim();
       setState(() => _listening = false);
@@ -113,6 +118,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
     await _tts.stop();
     await _natural.stop();
     final ok = await _speech.start(Lang.en, (t) {
+      _awake.activity();
       if (mounted) setState(() => _live = t);
     }, accent: _cfg.accent);
     if (!mounted) return;

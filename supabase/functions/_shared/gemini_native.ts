@@ -38,7 +38,10 @@ let ttsModels: string[] | null = null;
 /// Text-to-speech models available to this key, newest names first.
 export async function ttsModelCandidates(): Promise<string[]> {
   if (ttsModels) return ttsModels;
-  const fallback = ["gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts", "gemini-2.5-pro-preview-tts"];
+  // Pinned by a secret if set; otherwise the long-established 2.5 Flash TTS,
+  // which gives the cleanest audio (newer models added crackle in testing).
+  const pinned = Deno.env.get("AI_TTS_MODEL");
+  const fallback = [...(pinned ? [pinned] : []), "gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts", "gemini-2.5-pro-preview-tts"];
   try {
     const res = await fetch(`${ROOT}/models?pageSize=200`, { headers: { "x-goog-api-key": geminiKey() }, signal: AbortSignal.timeout(10_000) });
     if (res.ok) {
@@ -48,7 +51,7 @@ export async function ttsModelCandidates(): Promise<string[]> {
       // newest version first; "lite" models are kept as a fallback.
       const rank = (n: string) => (n.includes("flash") ? 2 : 0) - (n.includes("lite") ? 1.5 : 0) - (n.includes("preview") ? 0.5 : 0);
       found.sort((a, b) => rank(b) - rank(a) || b.localeCompare(a));
-      ttsModels = [...new Set([...found, ...fallback])];
+      ttsModels = [...new Set([...fallback.filter((m) => found.includes(m)), ...found, ...fallback])];
       return ttsModels;
     }
   } catch { /* use fallback */ }

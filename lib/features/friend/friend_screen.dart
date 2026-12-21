@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/services/ai_service.dart';
+import '../../core/services/screen_awake.dart';
 import '../../core/services/voice_services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/app_controller.dart';
@@ -75,6 +76,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
   final _start = DateTime.now();
   int _turns = 0;
   bool _warnedVoice = false;
+  final _awake = ScreenAwake();
 
   void _reloadFromStore() {
     try {
@@ -112,6 +114,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
   @override
   void dispose() {
     _silence?.cancel();
+    _awake.release();
     _anim.dispose();
     _tts.stop();
     _natural.stop();
@@ -138,6 +141,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
       return;
     }
     setState(() => _live = true);
+    _awake.activity();
     if (_history.isEmpty) {
       await _reply(null);
     } else {
@@ -147,6 +151,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
 
   Future<void> _stopAll() async {
     _silence?.cancel();
+    _awake.release();
     setState(() {
       _live = false;
       _phase = _Phase.idle;
@@ -166,6 +171,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
     });
     final ok = await _speech.start(Lang.en, (t) {
       if (!mounted || _phase != _Phase.listening) return;
+      _awake.activity();
       setState(() => _heard = t);
       // Send automatically after a short pause, like a real conversation.
       _silence?.cancel();
@@ -194,6 +200,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
   Future<void> _sendTyped() async {
     final text = _input.text.trim();
     if (text.isEmpty || _phase == _Phase.thinking) return;
+    _awake.activity();
     _input.clear();
     _silence?.cancel();
     if (_phase == _Phase.listening) await _speech.stop();
@@ -241,6 +248,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
       if (_memory.length > 80) _memory = _memory.sublist(_memory.length - 80);
       _save();
       if (!mounted) return;
+      _awake.activity();
       setState(() => _phase = _Phase.speaking);
       var ok = _lang != 'km' && voiceMode(d) != 'device' && await _natural.speak(reply, male: p.male, speed: d.profile.speechRate);
       if (!ok && !_warnedVoice && voiceMode(d) != 'device' && _lang != 'km' && _natural.lastError != null && mounted) {
