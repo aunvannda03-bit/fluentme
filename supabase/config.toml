@@ -16,3 +16,6 @@ verify_jwt = true
 
 [functions.library-process]
 verify_jwt = true
+
+[functions.ai-voice]
+verify_jwt = true

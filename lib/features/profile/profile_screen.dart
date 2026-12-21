@@ -7,6 +7,7 @@ import '../../core/config/app_config.dart';
 import '../../core/config/app_info.dart';
 import '../../core/services/account.dart';
 import '../../core/services/backend.dart';
+import '../../core/services/voice_services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/app_controller.dart';
 import '../../data/models.dart';
@@ -17,7 +18,8 @@ import '../onboarding/onboarding_screen.dart';
 
 const _displayLabels = {'full': 'Characters + pinyin + English', 'py': 'Characters + pinyin', 'hz': 'Characters only'};
 const _themeLabels = {'system': 'Automatic', 'light': 'Light', 'dark': 'Dark'};
-final _rateLabels = <double, String>{0.8: 'Slower', 1.0: 'Normal', 1.2: 'Faster'};
+final _rateLabels = <double, String>{0.7: 'Very slow', 0.8: 'Slower', 1.0: 'Normal', 1.2: 'Faster'};
+const _voiceLabels = {'female': 'Natural AI voice · female', 'male': 'Natural AI voice · male', 'device': 'Phone voice'};
 const _accentLabels = {'en-GB': 'British English', 'en-US': 'American English'};
 
 class ProfileScreen extends ConsumerWidget {
@@ -209,6 +211,23 @@ class ProfileScreen extends ConsumerWidget {
             onTap: () async {
               final v = await choose('English accent', _accentLabels, p.accent);
               if (v != null) ctrl.updateProfile((x) => x.accent = v);
+            },
+          ),
+          _Tile(
+            icon: Icons.graphic_eq_rounded,
+            color: AppColors.chinese,
+            title: 'Teacher voice',
+            value: _voiceLabels[voiceMode(d)],
+            onTap: () async {
+              final v = await choose('Teacher voice (natural voices are slower and clearer; they need sign-in and internet)', _voiceLabels, voiceMode(d));
+              if (v == null) return;
+              ctrl.setDraft('voice.mode', v == 'female' ? null : v);
+              const sample = 'Hello! This is how I will sound when we practise together.';
+              final ok = v != 'device' && await ref.read(naturalVoiceProvider).speak(sample, male: v == 'male', speed: p.speechRate * 0.95);
+              if (!ok) {
+                await ref.read(ttsProvider).speak(sample, Lang.en, rate: p.speechRate, accent: p.accent);
+                if (v != 'device' && context.mounted) showMessage(context, 'Natural voice unavailable right now (sign in and check your connection). Using the phone voice.');
+              }
             },
           ),
           _Tile(

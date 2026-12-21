@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:math';
 
@@ -215,8 +216,9 @@ class _ModeTile extends StatelessWidget {
 // Quiz
 
 class _Q {
-  _Q(this.q, this.options, this.answer, this.tag);
+  _Q(this.q, this.options, this.answer, this.tag, [this.explanation = '']);
   final String q;
+  final String explanation;
   final List<String> options;
   final int answer;
   final String tag;
@@ -228,6 +230,8 @@ _Q _choice(Random r, String q, String correct, List<String> pool, String tag) {
   return _Q(q, opts, opts.indexOf(correct), tag);
 }
 
+String quizId(String q) => textId(q);
+
 /// How many questions a mode can offer.
 int quizPoolSize(String mode, int libraryCount) => switch (mode) {
       'vocab' => englishWords.length * 2,
@@ -237,7 +241,7 @@ int quizPoolSize(String mode, int libraryCount) => switch (mode) {
       _ => englishWords.length + dipTerms.length * 2 + diplomacyFacts.length + libraryCount,
     };
 
-List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? rnd, int count = 10}) {
+List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? rnd, int count = 10, Set<String> seen = const {}}) {
   final r = rnd ?? Random();
   List<_Q> vocab() => [
         for (final w in englishWords) _choice(r, 'Which word means: "${w.meaning}"?', w.word, [for (final x in englishWords) x.word], 'Vocabulary'),
@@ -265,7 +269,7 @@ List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? r
             final opts = [...(q['options'] as List<String>)];
             final correct = opts[q['answer'] as int];
             opts.shuffle(r);
-            return _Q(q['q'] as String, opts, opts.indexOf(correct), 'Library');
+            return _Q(q['q'] as String, opts, opts.indexOf(correct), 'Library', '${q['explanation'] ?? ''}');
           }(),
       ];
   final all = switch (mode) {
@@ -276,11 +280,16 @@ List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? r
     'library' => lib(),
     _ => [...vocab(), ...dict(), ...khmer(), ...facts(), ...lib()],
   };
-  final picked = (all..shuffle(r)).where((q) => q.options.length >= 2 && q.answer >= 0).take(count).toList();
+  // Questions not seen recently come first, so replays bring new ones.
+  all.shuffle(r);
+  all.sort((a, b) => (seen.contains(quizId(a.q)) ? 1 : 0) - (seen.contains(quizId(b.q)) ? 1 : 0));
+  final unique = <String>{};
+  final picked = all.where((q) => q.options.length >= 2 && q.answer >= 0 && unique.add(q.q)).take(count).toList();
   if (picked.length < count && mode != 'library' && mode != 'mixed') {
     // Not enough in this mode: top up from the other built-in modes.
     final seenQ = {for (final q in picked) q.q};
     final extra = [...vocab(), ...dict(), ...khmer(), ...facts()]..shuffle(r);
+    extra.sort((a, b) => (seen.contains(quizId(a.q)) ? 1 : 0) - (seen.contains(quizId(b.q)) ? 1 : 0));
     for (final q in extra) {
       if (picked.length >= count) break;
       if (seenQ.add(q.q)) picked.add(q);
@@ -297,7 +306,7 @@ class QuizGameScreen extends ConsumerStatefulWidget {
 }
 
 class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
-  static const _seconds = 15;
+  static const _seconds = 60;
   List<_Q>? _qs;
   List<Map<String, dynamic>>? _libQs;
   List<Map<String, dynamic>> _docs = const [];
@@ -339,6 +348,11 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
   Future<List<Map<String, dynamic>>> _aiQuestions(int count) async {
     final r = Random();
     final out = <Map<String, dynamic>>[];
+    final ctrl = ref.read(appProvider.notifier);
+    List<String> recent = const [];
+    try {
+      recent = [for (final x in (jsonDecode(ctrl.data.drafts['quiz.lib.recent'] ?? '[]') as List)) '$x'];
+    } catch (_) {}
     while (out.length < count) {
       final n = min(25, count - out.length);
       if (mounted) setState(() => _makeMsg = 'Writing questions ${out.length + 1}–${out.length + n} of $count from your library…');
@@ -356,11 +370,14 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
       }).toList();
       final res = await ref.read(aiServiceProvider).run(
         AiTask.libraryQuiz,
-        {'count': n, 'docs': docs, 'avoid': [for (final q in out) q['q']]},
+        {'count': n, 'docs': docs, 'avoid': [...recent.reversed.take(60), for (final q in out) q['q']]},
         validate: (j) => cleanQuestions(j['questions']).length == n,
       );
-      out.addAll(cleanQuestions(res['questions']));
+      final seenText = {...recent.map((x) => x.toLowerCase()), for (final q in out) '${q['q']}'.toLowerCase()};
+      out.addAll(cleanQuestions(res['questions']).where((q) => !seenText.contains('${q['q']}'.toLowerCase())));
     }
+    final all = [...recent, for (final q in out) '${q['q']}'];
+    ctrl.setDraft('quiz.lib.recent', jsonEncode(all.length > 150 ? all.sublist(all.length - 150) : all));
     return out;
   }
 
@@ -381,7 +398,8 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
       if (!mounted) return;
     }
     setState(() {
-      _qs = buildQuiz(widget.mode, lib, count: min(_count, widget.mode == 'library' ? lib.length : _count));
+      _qs = buildQuiz(widget.mode, lib,
+          count: min(_count, widget.mode == 'library' ? lib.length : _count), seen: {...?ref.read(appProvider).data.seen['quiz.seen']});
       _started = true;
       _i = 0;
       _correct = 0;
@@ -423,18 +441,20 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
         _wrong.add(q);
       }
     });
-    Future.delayed(const Duration(milliseconds: 1100), () {
-      if (!mounted) return;
-      if (_i + 1 >= _qs!.length) {
-        _finish();
-      } else {
-        setState(() {
-          _i++;
-          _picked = null;
-        });
-        _tick();
-      }
-    });
+    _timer?.cancel();
+    ref.read(appProvider.notifier).markSeen('quiz.seen', [quizId(q.q)]);
+  }
+
+  void _next() {
+    if (_i + 1 >= _qs!.length) {
+      _finish();
+    } else {
+      setState(() {
+        _i++;
+        _picked = null;
+      });
+      _tick();
+    }
   }
 
   void _finish() {
@@ -534,11 +554,12 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
           child: LinearProgressIndicator(
             value: _left / _seconds,
             minHeight: 8,
-            color: _left <= 5 ? AppColors.error : AppColors.blue,
+            color: _left <= 10 ? AppColors.error : AppColors.blue,
             backgroundColor: AppColors.blue.withValues(alpha: 0.12),
           ),
         ),
-        const SizedBox(height: 14),
+        Align(alignment: Alignment.centerRight, child: Text('${_left}s', style: TextStyle(fontWeight: FontWeight.w800, color: _left <= 10 ? AppColors.error : mutedText(context)))),
+        const SizedBox(height: 8),
         AppCard(child: Text(q.q, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, height: 1.35))),
         const SizedBox(height: 12),
         for (var o = 0; o < q.options.length; o++)
@@ -566,6 +587,20 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
             ),
           ),
         if (_picked == -1) const Text("Time's up!", textAlign: TextAlign.center, style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w800)),
+        if (_picked != null && q.explanation.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(q.explanation, style: TextStyle(color: mutedText(context), height: 1.4)),
+          ),
+        const SizedBox(height: 6),
+        GradientButton(
+          label: _picked == null ? 'Skip' : (_i + 1 >= total ? 'See my score' : 'Next question'),
+          icon: Icons.arrow_forward_rounded,
+          onPressed: () {
+            if (_picked == null) _answer(-2);
+            _next();
+          },
+        ),
       ];
 
   List<Widget> _results() {
@@ -687,7 +722,7 @@ class _HangmanScreenState extends ConsumerState<HangmanScreen> {
       words = builtInWords(widget.source);
     }
     final seenAnswers = <String>{};
-    words = [for (final w in words) if (seenAnswers.add(w.answer)) w];
+    words = [for (final w in words) if (seenAnswers.add(w.answer)) w]..shuffle(Random());
     if (!mounted) return;
     setState(() => _words = words);
     if (words.isNotEmpty) _next();

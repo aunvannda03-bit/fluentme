@@ -84,6 +84,7 @@ jobs:
           supabase functions deploy delete-account --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
           supabase functions deploy admin-users --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
           supabase functions deploy library-process --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
+          supabase functions deploy ai-voice --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes
           supabase functions deploy account-help --project-ref "${{ steps.check.outputs.ref }}" --use-api --yes --no-verify-jwt
 
       - name: Smoke test (function reachable, Gemini key and model work)

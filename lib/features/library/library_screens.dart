@@ -63,6 +63,14 @@ Future<(String, int)> _safeExtract(Uint8List bytes) async {
   }
 }
 
+/// Reads a scanned PDF on the server with AI (OCR). Throws on failure so the
+/// learner sees the server's message.
+Future<String> _ocr(String id) async {
+  final res = await Supabase.instance.client.functions.invoke('library-process', body: {'id': id, 'action': 'ocr'});
+  final data = res.data;
+  return data is Map && data['text'] is String ? data['text'] as String : '';
+}
+
 String _uuid() {
   final r = Random.secure();
   final b = List<int>.generate(16, (_) => r.nextInt(256));
@@ -171,7 +179,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }).select('id').single();
       if (mounted) setState(() => _uploadStep = 'Reading the PDF on your phone…');
       await _load();
-      final (text, pageCount) = await _safeExtract(bytes);
+      var (text, pageCount) = await _safeExtract(bytes);
+      if (text.trim().length < 200) {
+        if (mounted) setState(() => _uploadStep = 'This looks like a scanned PDF. AI is reading the scan… (up to 2 minutes)');
+        text = await _ocr('${row['id']}');
+      }
       if (mounted) setState(() => _uploadStep = 'Building the lesson with AI… (up to a minute)');
       await db.functions.invoke('library-process', body: {'id': row['id'], 'text': text, 'pages': pageCount});
       if (mounted) showMessage(context, 'Lesson ready. Open it to check, then publish it for learners.');
@@ -439,7 +451,7 @@ class _UploadFormState extends State<_UploadForm> {
           const SizedBox(height: 8),
           TextField(controller: _desc, maxLength: 600, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Note for learners (optional)')),
           const SizedBox(height: 4),
-          Text('Upload only documents you have the right to share. Text-based PDFs work best; scanned images cannot be read.',
+          Text('Upload only documents you have the right to share. Text PDFs are fastest. Scanned PDFs (up to 14 MB) are read by AI, which takes longer.',
               style: TextStyle(fontSize: 12, color: mutedText(context))),
           const SizedBox(height: 12),
           FilledButton(
@@ -498,7 +510,11 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
           await db.from('library_items').update({'published': !(_it!['published'] == true)}).eq('id', widget.id);
         case 'process':
           final bytes = await db.storage.from('library').download('${_it!['file_path']}');
-          final (text, pageCount) = await _safeExtract(bytes);
+          var (text, pageCount) = await _safeExtract(bytes);
+          if (text.trim().length < 200) {
+            if (mounted) showMessage(context, 'Scanned PDF: AI is reading the scan. This can take up to 2 minutes.');
+            text = await _ocr(widget.id);
+          }
           await db.functions.invoke('library-process', body: {'id': widget.id, 'text': text, 'pages': pageCount});
         case 'delete':
           final ok = await showDialog<bool>(

@@ -60,6 +60,7 @@ class FriendScreen extends ConsumerStatefulWidget {
 class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerProviderStateMixin {
   late final AppController _ctrl;
   late final TtsService _tts;
+  late final NaturalVoice _natural;
   late final SpeechService _speech;
   late final AnimationController _anim;
   final List<_Msg> _history = [];
@@ -82,6 +83,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
     super.initState();
     _ctrl = ref.read(appProvider.notifier);
     _tts = ref.read(ttsProvider);
+    _natural = ref.read(naturalVoiceProvider);
     _speech = ref.read(speechProvider);
     _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat();
     try {
@@ -98,6 +100,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
     _silence?.cancel();
     _anim.dispose();
     _tts.stop();
+    _natural.stop();
     _speech.stop();
     _input.dispose();
     if (_turns >= 3 && _lang == 'en') {
@@ -136,6 +139,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
       _heard = '';
     });
     await _tts.stop();
+    await _natural.stop();
     await _speech.stop();
   }
 
@@ -224,7 +228,8 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
       _save();
       if (!mounted) return;
       setState(() => _phase = _Phase.speaking);
-      final ok = await _tts.speakAs(reply, locale: _lang == 'km' ? 'km-KH' : d.profile.accent, male: p.male, rate: d.profile.speechRate);
+      var ok = _lang != 'km' && voiceMode(d) != 'device' && await _natural.speak(reply, male: p.male, speed: d.profile.speechRate * 0.95);
+      if (!ok && mounted) ok = await _tts.speakAs(reply, locale: _lang == 'km' ? 'km-KH' : d.profile.accent, male: p.male, rate: d.profile.speechRate);
       if (!mounted) return;
       if (!ok) {
         showVoiceHelpFor(context, _lang == 'km' ? 'Khmer' : 'English');

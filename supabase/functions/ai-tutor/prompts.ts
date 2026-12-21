@@ -554,17 +554,19 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
     case "library_quiz": {
       const count = num(input.count, 5, 25, 10);
       const docs = Array.isArray(input.docs) ? (input.docs as Input[]).slice(0, 6) : [];
-      const material = docs.map((d, i) =>
-        `Document ${i + 1}: ${str(d.title, 160)} (${str(d.category, 30)})\nSummary: ${str(d.summary, 600)}\n` +
+      const material = docs.map((d) =>
+        `TITLE: ${str(d.title, 160)} (${str(d.category, 30)})\nSummary: ${str(d.summary, 600)}\n` +
         `Key terms: ${strList(d.terms, 40, 80).join("; ")}\nExcerpt:\n${str(d.excerpt, 3500)}`
       ).join("\n\n");
-      const avoid = strList(input.avoid, 30, 140);
+      const avoid = strList(input.avoid, 80, 120);
       return {
         maxTokens: 300 + count * 180,
         system: `${SAFE} You write challenging multiple-choice questions that test UNDERSTANDING and APPLICATION of documents uploaded to a learning library, in British English. ` +
           "Good questions: what a term means in context; which sentence uses a word correctly; the best synonym or collocation; applying a rule or provision to a short realistic scenario; the purpose or implication of a passage; inferring the author's intention. " +
           "NEVER ask about the order of words in a list, which word comes first or last, spelling variants, the document title, page numbers or formatting. " +
           "For vocabulary lists, test the meaning and natural use of the words, not where they appear. Base every answer only on the material given; do not invent provisions or facts. " +
+          "When a question refers to a source, name it by its full title (e.g. 'Under Article 22 of the Vienna Convention on Diplomatic Relations, …'); NEVER write 'Document 1', 'Document 2' or 'the document'. " +
+          "Every question must be different from the others and from the ones the learner has already seen; vary the wording, the part of the text and the question type. " +
           JSON_RULE,
         user: `<document>\n${material}\n</document>\n` + (avoid.length ? `Do not repeat: ${avoid.join(" | ")}\n` : "") +
           `Write exactly ${count} questions. Return JSON: {"questions":[{"q":string,"options":[string] (4),"answer":number (0-based),"explanation":string}]}`,

@@ -10,6 +10,7 @@
 import { extractText, getDocumentProxy } from "npm:unpdf@3.1.0";
 import { callModel, parseJsonObject, ProviderError } from "../_shared/ai_provider.ts";
 import { authenticate } from "../_shared/auth.ts";
+import { GeminiError, generate, textModel, toBase64 } from "../_shared/gemini_native.ts";
 import { ConfigError, corsHeaders, errorResponse, json } from "../_shared/http.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,6 +39,43 @@ function validLesson(v: Obj): boolean {
       q.answer >= 0 && q.answer < (q.options as unknown[]).length);
 }
 
+/** Reads a scanned (image-only) PDF with Gemini and returns its text. */
+// deno-lint-ignore no-explicit-any
+async function ocr(db: any, path: string): Promise<Response> {
+  const file = await db.storage.from("library").download(path);
+  if (file.error || !file.data) return errorResponse("bad_request", "Could not read the PDF from storage.", 422);
+  const bytes = new Uint8Array(await file.data.arrayBuffer());
+  if (bytes.length > 14 * 1024 * 1024) {
+    return errorResponse("bad_request", "This scanned PDF is too large to read (over 14 MB). Please split it into smaller files.", 422);
+  }
+  try {
+    const out = await generate(textModel(), {
+      contents: [{
+        parts: [
+          { inlineData: { mimeType: "application/pdf", data: toBase64(bytes) } },
+          {
+            text: "This PDF may be scanned images. Transcribe its readable text in reading order as plain text. " +
+              "Keep headings, article and paragraph numbers, and the original language (English, Khmer or other). " +
+              "Do not summarise or translate. If it is very long, transcribe the first 15,000 words.",
+          },
+        ],
+      }],
+      generationConfig: { temperature: 0, maxOutputTokens: 32000 },
+    }, 140_000);
+    const parts = ((out.candidates as { content?: { parts?: { text?: string }[] } }[] | undefined)?.[0]?.content?.parts) ?? [];
+    const text = parts.map((p) => p.text ?? "").join("").trim();
+    if (text.length < 40) return errorResponse("bad_request", "No readable text was found in this PDF.", 422);
+    return json({ text: text.slice(0, MAX_STORED) });
+  } catch (e) {
+    if (e instanceof GeminiError) {
+      console.error("library-process: ocr", e.status, e.message);
+      return errorResponse(e.status === 429 ? "rate_limited" : "internal_error",
+        e.status === 429 ? "The AI is busy. Please try again in a minute." : "The AI could not read this scanned PDF.", 502);
+    }
+    throw e;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return errorResponse("method_not_allowed", "Use POST.", 405);
@@ -50,9 +88,11 @@ Deno.serve(async (req) => {
 
     let given = "";
     let givenPages = 0;
+    let action = "process";
     try {
       const body = await req.json();
       id = typeof body?.id === "string" ? body.id : "";
+      action = body?.action === "ocr" ? "ocr" : "process";
       given = typeof body?.text === "string" ? body.text.slice(0, MAX_STORED) : "";
       givenPages = typeof body?.pages === "number" ? Math.max(0, Math.floor(body.pages)) : 0;
     } catch {
@@ -69,6 +109,7 @@ Deno.serve(async (req) => {
       return errorResponse("bad_request", `Could not read the library item (${error.message}).`, 500);
     }
     if (!item) return errorResponse("bad_request", "Library item not found.", 404);
+    if (action === "ocr") return await ocr(db, item.file_path);
     await db.from("library_items").update({ status: "processing", error: null }).eq("id", id);
 
     const fail = async (message: string, status = 422) => {
@@ -93,7 +134,7 @@ Deno.serve(async (req) => {
       }
     }
     if (text.length < 40) {
-      return await fail("No text found. The PDF may be a scanned image; please upload a text-based PDF.");
+      return await fail("No text found. If this is a scanned PDF, tap Build lesson again so the AI can read the scan.");
     }
 
     const kind = (CATEGORY[item.category] ?? "document") + (item.subcategory ? ` (IELTS ${SKILL[item.subcategory] ?? ""})` : "");
@@ -110,7 +151,7 @@ Deno.serve(async (req) => {
       `"template":string (a reusable fill-in-the-blanks template of this document type, using [brackets] for parts to change),` +
       `"key_phrases":[{"phrase":string,"use":string}] (6-10 formal set phrases from the document),` +
       `"vocabulary":[{"term":string,"meaning":string,"khmer":string}] (8-12 terms),` +
-      `"quiz":[{"q":string,"options":[string],"answer":number (0-based),"explanation":string}] (8 thinking questions: meaning in context, correct usage, synonyms and collocations, applying a rule or provision to a short scenario, purpose and implications. NEVER ask about list order, first/last items, spelling variants, the title or formatting),` +
+      `"quiz":[{"q":string,"options":[string],"answer":number (0-based),"explanation":string}] (8 thinking questions that name the source by its title, never 'the document': meaning in context, correct usage, synonyms and collocations, applying a rule or provision to a short scenario, purpose and implications. NEVER ask about list order, first/last items, spelling variants, the title or formatting),` +
       `"speaking":[{"prompt":string,"model_answer":string}] (3 speaking tasks, e.g. read a section aloud, explain the purpose, role-play delivering it),` +
       `"hangman":[{"answer":string (a key word or short name from the document, letters and spaces only, 3-20 characters),"clue":string (a short clue in English that does not contain the answer)}] (12-20 items, facts must come from the document)}`;
 

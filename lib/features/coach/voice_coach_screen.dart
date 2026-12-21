@@ -29,6 +29,7 @@ class VoiceCoachScreen extends ConsumerStatefulWidget {
 class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with SingleTickerProviderStateMixin {
   late final AppController _ctrl;
   late final TtsService _tts;
+  late final NaturalVoice _natural;
   late final SpeechService _speech;
   late final AnimationController _pulse;
   late ChatSession _session;
@@ -46,6 +47,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
     super.initState();
     _ctrl = ref.read(appProvider.notifier);
     _tts = ref.read(ttsProvider);
+    _natural = ref.read(naturalVoiceProvider);
     _speech = ref.read(speechProvider);
     _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
     _session = ChatSession(
@@ -61,6 +63,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
   void dispose() {
     _pulse.dispose();
     _tts.stop();
+    _natural.stop();
     _speech.stop();
     if (_turns >= 2) {
       final ctrl = _ctrl, start = _start, title = _cfg.topic.title;
@@ -81,7 +84,11 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
   String get _lastReply => _session.messages.where((m) => !m.fromLearner).map((m) => m.text).lastOrNull ?? '';
 
   Future<void> _speak(String text) async {
-    final ok = await _tts.speak(text, Lang.en, rate: _ctrl.data.profile.speechRate, accent: _cfg.accent);
+    final d = _ctrl.data;
+    final mode = voiceMode(d);
+    if (mode != 'device' && await _natural.speak(text, male: mode == 'male', speed: d.profile.speechRate * 0.95)) return;
+    if (!mounted) return;
+    final ok = await _tts.speak(text, Lang.en, rate: d.profile.speechRate, accent: _cfg.accent);
     if (!ok && mounted) showVoiceHelp(context, Lang.en);
   }
 
@@ -104,6 +111,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
       return;
     }
     await _tts.stop();
+    await _natural.stop();
     final ok = await _speech.start(Lang.en, (t) {
       if (mounted) setState(() => _live = t);
     }, accent: _cfg.accent);
@@ -332,6 +340,7 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
                 _round(Icons.replay_rounded, 'Repeat', _lastReply.isEmpty ? null : () => _speak(_lastReply)),
                 _round(Icons.stop_rounded, 'Stop', () async {
                   await _tts.stop();
+                  await _natural.stop();
                   if (_listening) {
                     await _speech.stop();
                     if (mounted) setState(() => _listening = false);

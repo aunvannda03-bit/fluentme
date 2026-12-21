@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,8 +8,10 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:speech_to_text/speech_to_text.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/models.dart';
+import 'backend.dart';
 
 final ttsProvider = Provider<TtsService>((ref) {
   final s = TtsService();
@@ -16,6 +19,68 @@ final ttsProvider = Provider<TtsService>((ref) {
   return s;
 });
 final speechProvider = Provider<SpeechService>((ref) => SpeechService());
+
+final naturalVoiceProvider = Provider<NaturalVoice>((ref) {
+  final v = NaturalVoice();
+  ref.onDispose(v.dispose);
+  return v;
+});
+
+/// The learner's voice choice: 'female' or 'male' natural AI voice, or
+/// 'device' for the phone's own text-to-speech.
+String voiceMode(AppData d) => switch (d.drafts['voice.mode']) { 'male' => 'male', 'device' => 'device', _ => 'female' };
+
+/// Natural, slower AI voices (Gemini speech via the ai-voice function).
+/// Falls back to the phone's voice when it returns false.
+class NaturalVoice {
+  final AudioPlayer _player = AudioPlayer();
+  final Map<String, String> _cache = {};
+  Completer<void>? _stopped;
+
+  Future<bool> speak(String text, {required bool male, double speed = 1.0}) async {
+    final t = text.trim();
+    if (t.isEmpty || t.length > 1200 || !Backend.signedIn) return false;
+    try {
+      await stop();
+      final stopped = _stopped = Completer<void>();
+      final key = '${male ? 'm' : 'f'}${t.hashCode}';
+      var path = _cache[key];
+      if (path == null) {
+        final res = await Supabase.instance.client.functions
+            .invoke('ai-voice', body: {'text': t, 'voice': male ? 'male' : 'female'})
+            .timeout(const Duration(seconds: 70));
+        final data = res.data;
+        if (data is! Map || data['audio'] is! String) return false;
+        if (stopped.isCompleted) return true;
+        final dir = await getTemporaryDirectory();
+        final f = File('${dir.path}/fm_voice_$key.wav');
+        await f.writeAsBytes(base64Decode(data['audio'] as String));
+        path = f.path;
+        _cache[key] = path;
+        if (_cache.length > 30) _cache.remove(_cache.keys.first);
+      }
+      if (stopped.isCompleted) return true;
+      await _player.setFilePath(path);
+      await _player.setSpeed(speed.clamp(0.75, 1.2));
+      final done = _player.processingStateStream.firstWhere((s) => s == ProcessingState.completed);
+      unawaited(_player.play());
+      await Future.any([done, stopped.future]).timeout(const Duration(minutes: 3), onTimeout: () {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> stop() async {
+    final s = _stopped;
+    if (s != null && !s.isCompleted) s.complete();
+    try {
+      await _player.stop();
+    } catch (_) {}
+  }
+
+  void dispose() => _player.dispose();
+}
 final recorderProvider = Provider<VoiceRecorder>((ref) {
   final r = VoiceRecorder();
   ref.onDispose(r.dispose);
@@ -100,7 +165,7 @@ class TtsService {
       await _tts.stop();
       if (!await _setLanguage(lang, accent)) return false;
       // flutter_tts on Android uses 0.0–1.0 where 0.5 is normal speed.
-      final base = lang == Lang.zh ? 0.42 : 0.48;
+      final base = lang == Lang.zh ? 0.4 : 0.43;
       await _tts.setSpeechRate((base * rate).clamp(0.2, 0.9));
       await _tts.speak(text);
       return true;
@@ -140,7 +205,7 @@ class TtsService {
         }
       } catch (_) {}
       await _tts.setPitch(male ? (found ? 0.95 : 0.8) : (found ? 1.05 : 1.2));
-      await _tts.setSpeechRate((0.48 * rate).clamp(0.2, 0.9));
+      await _tts.setSpeechRate((0.43 * rate).clamp(0.2, 0.9));
       await _tts.speak(text);
       await _tts.setPitch(1.0);
       return true;
