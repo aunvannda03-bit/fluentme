@@ -68,16 +68,16 @@ const diplomacyFacts = <(String, List<String>, int)>[
 /// A topic in Learn & Play: id, label, emoji art, accent colour.
 typedef PlayTopic = (String, String, String, Color);
 
-/// Quiz topics, in the order shown. "general" opens the General Language topics.
+/// Quiz topics, in the order shown. "general" opens the General Knowledge topics.
 const quizModes = <PlayTopic>[
   ('mixed', 'All (mixed)', '🔀', Color(0xFFFF7A45)),
   ('vocab', 'English Vocabulary', '📖', Color(0xFF3D8BFF)),
   ('facts', 'Diplomacy Knowledge', '🌍', Color(0xFF22B573)),
   ('dictionary', 'Diplomatic Dictionary', '📘', Color(0xFF8E5CFF)),
-  ('general', 'General Language', '💡', Color(0xFFFFB020)),
+  ('general', 'General Knowledge', '💡', Color(0xFFFFB020)),
 ];
 
-/// General Language topics: questions come from General Knowledge documents
+/// General Knowledge quiz topics: questions come from General Knowledge documents
 /// with the same topic in Library Resources (see `generalTopics`).
 const generalModes = <PlayTopic>[
   ('gen-world_geography', 'World Geography', '🗺️', Color(0xFF1FB5C9)),
@@ -87,6 +87,7 @@ const generalModes = <PlayTopic>[
   ('gen-cambodia_culture', 'Cambodia & Khmer Culture', '🛕', Color(0xFFE5484D)),
   ('gen-sport', 'Sport', '⚽', Color(0xFF8E5CFF)),
   ('gen-logic', 'Logic & Brain Challenge', '🧩', Color(0xFFFF7A45)),
+  ('gen-administration', 'Administration', '🏢', Color(0xFF1FB5C9)),
 ];
 
 const hangmanSources = <PlayTopic>[

@@ -163,6 +163,7 @@ await expectOk('IELTS item with a skill', `insert into library_items (title, cat
 await expectErr('skill only for IELTS', `insert into library_items (title, category, subcategory, file_path) values ('x', 'grammar', 'reading', 'dddddddd-dddd-dddd-dddd-dddddddddddd/g.pdf')`, /library_subcategory_valid/);
 await expectOk('General Knowledge with a sub-topic', `insert into library_items (title, category, subcategory, file_path) values ('ASEAN facts', 'general', 'asean', 'ffffffff-ffff-ffff-ffff-ffffffffffff/a.pdf')`);
 await expectErr('IELTS skill not valid for General Knowledge', `insert into library_items (title, category, subcategory, file_path) values ('x', 'general', 'reading', '99999999-9999-9999-9999-999999999999/x.pdf')`, /library_subcategory_valid/);
+await expectOk('General Knowledge: Administration topic', `insert into library_items (title, category, subcategory, file_path) values ('Admin law', 'general', 'administration', 'eeeeeeee-1111-eeee-eeee-eeeeeeeeeeee/b.pdf')`);
 await expectOk('remove test general item', `delete from library_items where category='general'`);
 await expectErr('unknown type rejected', `insert into library_items (title, category, file_path) values ('x', 'press_conference', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/p.pdf')`, /category_check/);
 await expectOk('remove test IELTS item', `delete from library_items where category='ielts'`);

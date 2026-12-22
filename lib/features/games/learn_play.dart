@@ -440,7 +440,7 @@ class _GallowsPainter extends CustomPainter {
 }
 
 // ===========================================================================
-// Topic path (Quiz, General Language, Hangman)
+// Topic path (Quiz, General Knowledge, Hangman)
 
 class _Node {
   const _Node({required this.topic, required this.sub, required this.stars, required this.onTap});
@@ -773,7 +773,7 @@ class QuizTopicsScreen extends ConsumerWidget {
         stat: 'Best streak ${_best(d, 'hangman.best')}',
         onTap: () => context.pushReplacement('/games/hangman'),
       ),
-      note: 'Diplomatic Dictionary mixes English definitions with Khmer ↔ English. General Language questions come from Library Resources.',
+      note: 'Diplomatic Dictionary mixes English definitions with Khmer ↔ English. General Knowledge questions come from Library Resources.',
     );
   }
 }
@@ -808,7 +808,7 @@ class GeneralTopicsScreen extends ConsumerWidget {
     }
 
     return _TopicScreen(
-      title: 'General Language',
+      title: 'General Knowledge',
       subtitle: 'Pick a topic to explore',
       art: const _Emoji('💡', size: 40),
       best: 'Best: $genBest/100',

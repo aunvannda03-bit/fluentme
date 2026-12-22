@@ -36,7 +36,7 @@ const ieltsSkills = {
   'listening': ('Listening', Icons.headphones_rounded),
 };
 
-/// Sub-topics of General Knowledge (used by Learn & Play: General Language).
+/// Sub-topics of General Knowledge (used by Learn & Play: General Knowledge).
 const generalTopics = {
   'world_geography': ('World Geography', Icons.travel_explore_rounded),
   'world_history': ('World History', Icons.account_balance_rounded),
@@ -45,6 +45,7 @@ const generalTopics = {
   'cambodia_culture': ('Cambodia & Khmer Culture', Icons.temple_buddhist_rounded),
   'sport': ('Sport', Icons.sports_soccer_rounded),
   'logic': ('Logic & Brain Challenge', Icons.psychology_rounded),
+  'administration': ('Administration', Icons.business_center_rounded),
 };
 
 /// Sub-category choices for a library type (IELTS skills or General topics).
@@ -475,7 +476,7 @@ class _UploadFormState extends State<_UploadForm> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(_cat == 'general'
-                  ? 'Questions from this document appear in Learn & Play → Quiz → General Language → this topic, and its words in Hangman.'
+                  ? 'Questions from this document appear in Learn & Play → Quiz → General Knowledge → this topic, and its words in Hangman.'
                   : 'Its questions and words appear in Learn & Play → All (mixed).', style: TextStyle(fontSize: 12, color: mutedText(context))),
             ),
           const SizedBox(height: 8),

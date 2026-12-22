@@ -326,7 +326,7 @@ void main() {
       expect([for (final m in quizModes) m.$1], ['mixed', 'vocab', 'facts', 'dictionary', 'general']);
       expect([for (final m in hangmanSources) m.$1], ['all', 'vocab', 'dictionary', 'general']);
     });
-    test('every General Language topic matches a library sub-topic', () {
+    test('every General Knowledge topic matches a library sub-topic', () {
       expect([for (final m in generalModes) m.$1.substring(4)], generalTopics.keys.toList());
       expect(generalModes.every((m) => isLibraryQuiz(m.$1)), isTrue);
       expect(isLibraryQuiz('vocab'), isFalse);
