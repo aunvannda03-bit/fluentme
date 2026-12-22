@@ -119,7 +119,7 @@ class _ConferenceEditScreenState extends ConsumerState<ConferenceEditScreen> {
     final seats = [for (final r in roles) if ((r as Map)['moderator'] != true) r];
     setState(() {
       if (n > seats.length) {
-        final used = {for (final r in seats) '${(r as Map)['id']}'};
+        final used = {for (final r in seats) '${r['id']}'};
         for (var i = seats.length; i < n; i++) {
           final id = confSeatIds.firstWhere((x) => !used.contains(x));
           used.add(id);
