@@ -35,7 +35,7 @@ class DiplomacyHubScreen extends ConsumerWidget {
       (Icons.description_rounded, const Color(0xFFB7791F), 'Diplomatic Writing & Policy Briefs', 'Briefs, statements, letters and summaries', '/diplomacy/writing'),
       (Icons.workspace_premium_rounded, const Color(0xFFD93A3A), 'IELTS Academic Practice', 'All four skills; international-affairs themes', '/ielts'),
       (Icons.local_library_rounded, const Color(0xFF0E7C86), 'Library Resources', 'Real templates: notes verbales, press conferences, speeches', '/library'),
-      (Icons.sports_esports_rounded, const Color(0xFFE0442B), 'Games: Quiz & Hangman', 'Test your diplomatic knowledge', '/games'),
+      (Icons.sports_esports_rounded, const Color(0xFFE0442B), 'Learn & Play', 'Quiz and Hangman', '/games'),
       (Icons.event_note_rounded, const Color(0xFF7B4FE0), 'Daily Learning Plan', 'Fit diplomacy into your 30 English minutes', '/diplomacy/plan'),
       (Icons.insights_rounded, const Color(0xFF0E7C86), 'Progress & Competency Analytics', 'Your diplomatic English skills', '/diplomacy/progress'),
     ];

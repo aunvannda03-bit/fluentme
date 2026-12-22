@@ -17,6 +17,7 @@ import '../../features/english/grammar_test_screen.dart';
 import '../../features/ielts/ielts_exam_screen.dart';
 import '../../features/english/pronunciation_screen.dart';
 import '../../features/games/games_screens.dart';
+import '../../features/games/learn_play.dart';
 import '../../features/library/library_screens.dart';
 import '../../features/library/pdf_viewer_screen.dart';
 import '../../features/chinese/pinyin_basics_screen.dart';
@@ -99,6 +100,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => GrammarTestScreen(questions: s.extra is List<GQ> ? s.extra! as List<GQ> : null, title: 'My Grammar Drill'),
       ),
       GoRoute(path: '/games', builder: (_, _) => const GamesScreen()),
+      GoRoute(path: '/games/quiz', builder: (_, _) => const QuizTopicsScreen()),
+      GoRoute(path: '/games/general', builder: (_, _) => const GeneralTopicsScreen()),
+      GoRoute(path: '/games/hangman', builder: (_, _) => const HangmanTopicsScreen()),
       GoRoute(path: '/games/quiz/:mode', builder: (_, s) => QuizGameScreen(mode: s.pathParameters['mode']!)),
       GoRoute(path: '/games/hangman/:source', builder: (_, s) => HangmanScreen(source: s.pathParameters['source']!)),
       GoRoute(path: '/library', builder: (_, _) => const LibraryScreen()),

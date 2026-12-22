@@ -28,7 +28,7 @@ class EnglishAcademyScreen extends ConsumerWidget {
       ('Grammar Test', 'grammar', '50 questions · 10 per page · score out of 100', '/grammar'),
       ('Grammar from your mistakes', 'grammar', '10 to 50 AI questions on your weak areas', '/grammar/mistakes'),
       ('Pronunciation', 'speaking', 'British sounds, stress and intonation · read-aloud test with AI coaching', '/pronunciation'),
-      ('Games', 'vocabulary', 'Quiz and Hangman for English and diplomatic knowledge', '/games'),
+      ('Learn & Play', 'vocabulary', 'Quiz and Hangman: vocabulary, diplomacy and general knowledge', '/games'),
     ];
     return Scaffold(
       body: ListView(padding: EdgeInsets.zero, children: [

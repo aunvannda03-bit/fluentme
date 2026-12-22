@@ -36,9 +36,27 @@ const ieltsSkills = {
   'listening': ('Listening', Icons.headphones_rounded),
 };
 
+/// Sub-topics of General Knowledge (used by Learn & Play: General Language).
+const generalTopics = {
+  'world_geography': ('World Geography', Icons.travel_explore_rounded),
+  'world_history': ('World History', Icons.account_balance_rounded),
+  'economy_trade': ('Economy & Trade', Icons.agriculture_rounded),
+  'asean': ('ASEAN', Icons.diversity_3_rounded),
+  'cambodia_culture': ('Cambodia & Khmer Culture', Icons.temple_buddhist_rounded),
+  'sport': ('Sport', Icons.sports_soccer_rounded),
+  'logic': ('Logic & Brain Challenge', Icons.psychology_rounded),
+};
+
+/// Sub-category choices for a library type (IELTS skills or General topics).
+Map<String, (String, IconData)> librarySubs(String? category) => switch (category) {
+      'ielts' => ieltsSkills,
+      'general' => generalTopics,
+      _ => const {},
+    };
+
 String libraryTypeLabel(Map<String, dynamic> it) {
   final c = libraryCategories[it['category']]?.$1 ?? 'Others';
-  final sk = ieltsSkills[it['subcategory']]?.$1;
+  final sk = librarySubs(it['category'] as String?)[it['subcategory']]?.$1;
   return sk == null ? c : '$c · $sk';
 }
 
@@ -204,7 +222,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final filtered = [
       for (final it in _items ?? const <Map<String, dynamic>>[])
         if ((_cat == null || it['category'] == _cat) &&
-            (_cat != 'ielts' || _skill == null || it['subcategory'] == _skill) &&
+            (librarySubs(_cat).isEmpty || _skill == null || it['subcategory'] == _skill) &&
             (q.isEmpty || '${it['title']} ${it['description'] ?? ''}'.toLowerCase().contains(q)))
           it,
     ];
@@ -298,15 +316,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
             ),
           ]),
-          if (_cat == 'ielts') ...[
+          if (librarySubs(_cat).isNotEmpty) ...[
             const SizedBox(height: 8),
             PremiumDropdown<String?>(
-              label: 'IELTS skill',
-              icon: Icons.workspace_premium_rounded,
+              label: _cat == 'ielts' ? 'IELTS skill' : 'Topic',
+              icon: _cat == 'ielts' ? Icons.workspace_premium_rounded : Icons.public_rounded,
               value: _skill,
               items: [
-                (null, 'All skills', Icons.apps_rounded),
-                for (final e in ieltsSkills.entries) (e.key, e.value.$1, e.value.$2),
+                (null, _cat == 'ielts' ? 'All skills' : 'All topics', Icons.apps_rounded),
+                for (final e in librarySubs(_cat).entries) (e.key, e.value.$1, e.value.$2),
               ],
               onChanged: (v) => setState(() {
                 _skill = v;
@@ -411,6 +429,7 @@ class _UploadFormState extends State<_UploadForm> {
   final _desc = TextEditingController();
   String _cat = 'diplomatic';
   String _skill = 'reading';
+  String _topic = 'world_geography';
 
   @override
   void dispose() {
@@ -443,10 +462,21 @@ class _UploadFormState extends State<_UploadForm> {
               onChanged: (v) => setState(() => _skill = v ?? 'reading'),
             ),
           ],
+          if (_cat == 'general') ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: _topic,
+              decoration: const InputDecoration(labelText: 'General Knowledge topic'),
+              items: [for (final e in generalTopics.entries) DropdownMenuItem(value: e.key, child: Text(e.value.$1))],
+              onChanged: (v) => setState(() => _topic = v ?? 'world_geography'),
+            ),
+          ],
           if (_cat == 'general' || _cat == 'other')
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('Words from this document will also appear in the Hangman game.', style: TextStyle(fontSize: 12, color: mutedText(context))),
+              child: Text(_cat == 'general'
+                  ? 'Questions from this document appear in Learn & Play → Quiz → General Language → this topic, and its words in Hangman.'
+                  : 'Its questions and words appear in Learn & Play → All (mixed).', style: TextStyle(fontSize: 12, color: mutedText(context))),
             ),
           const SizedBox(height: 8),
           TextField(controller: _desc, maxLength: 600, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Note for learners (optional)')),
@@ -458,7 +488,7 @@ class _UploadFormState extends State<_UploadForm> {
             onPressed: () {
               final t = _title.text.trim();
               if (t.isEmpty) return;
-              Navigator.pop(context, (t, _cat, _cat == 'ielts' ? _skill : null, _desc.text.trim()));
+              Navigator.pop(context, (t, _cat, _cat == 'ielts' ? _skill : (_cat == 'general' ? _topic : null), _desc.text.trim()));
             },
             child: const Text('Upload and build lesson'),
           ),
@@ -506,6 +536,8 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
     setState(() => _busy = true);
     try {
       switch (action) {
+        case final String a when a.startsWith('topic:'):
+          await db.from('library_items').update({'subcategory': a.substring(6)}).eq('id', widget.id);
         case 'publish':
           await db.from('library_items').update({'published': !(_it!['published'] == true)}).eq('id', widget.id);
         case 'process':
@@ -576,6 +608,16 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
                 OutlinedButton.icon(onPressed: _busy ? null : () => _admin('process'), icon: const Icon(Icons.refresh_rounded), label: Text(it['status'] == 'ready' ? 'Rebuild lesson' : 'Build lesson')),
                 OutlinedButton.icon(onPressed: _busy ? null : () => _admin('delete'), icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error), label: const Text('Delete')),
               ]),
+              if (it['category'] == 'general') ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: generalTopics.containsKey(it['subcategory']) ? it['subcategory'] as String : null,
+                  decoration: const InputDecoration(labelText: 'General Knowledge topic (Learn & Play)'),
+                  hint: const Text('Choose a topic'),
+                  items: [for (final e in generalTopics.entries) DropdownMenuItem(value: e.key, child: Text(e.value.$1))],
+                  onChanged: _busy ? null : (v) => v == null ? null : _admin('topic:$v'),
+                ),
+              ],
               if (_busy) const LoadingRow('Working…'),
             ]),
           ),

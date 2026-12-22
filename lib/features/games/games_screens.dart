@@ -65,151 +65,63 @@ const diplomacyFacts = <(String, List<String>, int)>[
   ('How many member states did ASEAN have after Cambodia joined in 1999?', ['5', '8', '10', '12'], 2),
 ];
 
-const quizModes = [
-  ('vocab', 'English Vocabulary', Icons.abc_rounded, Color(0xFF2F7BFF)),
-  ('dictionary', 'Diplomatic Dictionary', Icons.menu_book_rounded, Color(0xFF7B4FE0)),
-  ('khmer', 'Khmer ↔ English', Icons.translate_rounded, Color(0xFF0FA3B1)),
-  ('facts', 'Diplomacy Knowledge', Icons.public_rounded, Color(0xFF1F9D57)),
-  ('library', 'Library questions', Icons.local_library_rounded, Color(0xFF0E7C86)),
-  ('mixed', 'All (mixed)', Icons.shuffle_rounded, Color(0xFFE0442B)),
+/// A topic in Learn & Play: id, label, emoji art, accent colour.
+typedef PlayTopic = (String, String, String, Color);
+
+/// Quiz topics, in the order shown. "general" opens the General Language topics.
+const quizModes = <PlayTopic>[
+  ('mixed', 'All (mixed)', '🔀', Color(0xFFFF7A45)),
+  ('vocab', 'English Vocabulary', '📖', Color(0xFF3D8BFF)),
+  ('facts', 'Diplomacy Knowledge', '🌍', Color(0xFF22B573)),
+  ('dictionary', 'Diplomatic Dictionary', '📘', Color(0xFF8E5CFF)),
+  ('general', 'General Language', '💡', Color(0xFFFFB020)),
 ];
 
-const hangmanSources = [
-  ('all', 'All (mixed)', Icons.shuffle_rounded, Color(0xFFE0442B)),
-  ('dictionary', 'Diplomatic Dictionary', Icons.menu_book_rounded, Color(0xFF7B4FE0)),
-  ('vocab', 'English Vocabulary', Icons.abc_rounded, Color(0xFF2F7BFF)),
-  ('general', 'Library: General Knowledge', Icons.public_rounded, Color(0xFF1F9D57)),
-  ('other', 'Library: Others', Icons.folder_rounded, Color(0xFF0E7C86)),
+/// General Language topics: questions come from General Knowledge documents
+/// with the same topic in Library Resources (see `generalTopics`).
+const generalModes = <PlayTopic>[
+  ('gen-world_geography', 'World Geography', '🗺️', Color(0xFF1FB5C9)),
+  ('gen-world_history', 'World History', '🏛️', Color(0xFFC98A3D)),
+  ('gen-economy_trade', 'Economy & Trade', '📈', Color(0xFF22B573)),
+  ('gen-asean', 'ASEAN', '🤝', Color(0xFF3D8BFF)),
+  ('gen-cambodia_culture', 'Cambodia & Khmer Culture', '🛕', Color(0xFFE5484D)),
+  ('gen-sport', 'Sport', '⚽', Color(0xFF8E5CFF)),
+  ('gen-logic', 'Logic & Brain Challenge', '🧩', Color(0xFFFF7A45)),
 ];
 
-/// Published library lessons of the given types (signed-in only).
-Future<List<Map<String, dynamic>>> _libraryLessons(List<String> categories) async {
+const hangmanSources = <PlayTopic>[
+  ('all', 'All (mixed)', '🔀', Color(0xFFFF7A45)),
+  ('vocab', 'English Vocabulary', '📖', Color(0xFF3D8BFF)),
+  ('dictionary', 'Diplomatic Dictionary', '📘', Color(0xFF8E5CFF)),
+  ('general', 'General Knowledge', '🌏', Color(0xFF22B573)),
+];
+
+/// Older quiz ids that still open (from saved links or history).
+const _legacyQuiz = {'khmer': 'Khmer ↔ English', 'library': 'Library questions'};
+
+String quizLabel(String mode) =>
+    [...quizModes, ...generalModes].where((m) => m.$1 == mode).firstOrNull?.$2 ?? _legacyQuiz[mode] ?? 'Quiz';
+
+/// Whether a quiz mode takes all its questions from library documents.
+bool isLibraryQuiz(String mode) => mode == 'library' || mode.startsWith('gen-');
+
+/// Published library lessons of the given types (signed-in only), optionally
+/// limited to one sub-topic.
+Future<List<Map<String, dynamic>>> _libraryLessons(List<String> categories, {String? subcategory}) async {
   if (!Backend.signedIn) return const [];
   try {
-    final rows = await Supabase.instance.client
+    var query = Supabase.instance.client
         .from('library_items')
         .select('title,category,lesson,content_text')
         .inFilter('category', categories)
         .eq('published', true)
         .eq('status', 'ready');
+    if (subcategory != null) query = query.eq('subcategory', subcategory);
+    final rows = await query;
     return [for (final r in rows) if (r['lesson'] is Map) Map<String, dynamic>.from(r)];
   } catch (_) {
     return const [];
   }
-}
-
-// ===========================================================================
-
-class GamesScreen extends ConsumerWidget {
-  const GamesScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final d = ref.watch(appProvider).data;
-    int best(String k) => int.tryParse(d.drafts['game.$k'] ?? '') ?? 0;
-    return PremiumPage(
-      title: 'Games',
-      subtitle: 'Strengthen your English and diplomatic knowledge',
-      children: [
-        _GameBanner(
-          title: 'Quiz',
-          subtitle: '10 to 50 questions · score out of 100',
-          colors: const [Color(0xFF2F7BFF), Color(0xFF6A3DF0)],
-          icon: Icons.quiz_rounded,
-          stat: 'Best ${best('quiz.best')}/100',
-        ),
-        const SizedBox(height: 10),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.6,
-          children: [
-            for (final (id, label, icon, color) in quizModes)
-              _ModeTile(label: label, icon: icon, color: color, sub: 'Best ${best('quiz.best.$id')}/100', onTap: () => context.push('/games/quiz/$id')),
-          ],
-        ),
-        const SizedBox(height: 18),
-        _GameBanner(
-          title: 'Hangman',
-          subtitle: 'Guess the word from the clue before the bridge falls',
-          colors: const [Color(0xFF1F2933), Color(0xFF3E4C59)],
-          icon: Icons.spellcheck_rounded,
-          stat: 'Best streak ${best('hangman.best')}',
-        ),
-        const SizedBox(height: 10),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.6,
-          children: [
-            for (final (id, label, icon, color) in hangmanSources)
-              _ModeTile(label: label, icon: icon, color: color, sub: 'Best streak ${best('hangman.best.$id')}', onTap: () => context.push('/games/hangman/$id')),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Text('Library modes use documents the administrator publishes in Library Resources (General Knowledge and Others for Hangman).',
-            style: TextStyle(fontSize: 12, color: mutedText(context))),
-      ],
-    );
-  }
-}
-
-class _GameBanner extends StatelessWidget {
-  const _GameBanner({required this.title, required this.subtitle, required this.colors, required this.icon, required this.stat});
-  final String title, subtitle, stat;
-  final List<Color> colors;
-  final IconData icon;
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(children: [
-          Icon(icon, color: Colors.white, size: 42),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-              Text(subtitle, style: const TextStyle(color: Colors.white, fontSize: 13)),
-            ]),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(14)),
-            child: Text(stat, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-          ),
-        ]),
-      );
-}
-
-class _ModeTile extends StatelessWidget {
-  const _ModeTile({required this.label, required this.icon, required this.color, required this.sub, required this.onTap});
-  final String label, sub;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => AppCard(
-        padding: const EdgeInsets.all(12),
-        onTap: onTap,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            CircleAvatar(radius: 16, backgroundColor: color.withValues(alpha: 0.14), child: Icon(icon, color: color, size: 18)),
-            const Spacer(),
-            Icon(Icons.play_arrow_rounded, color: color),
-          ]),
-          const Spacer(),
-          Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, height: 1.15)),
-          Text(sub, style: TextStyle(fontSize: 11.5, color: mutedText(context))),
-        ]),
-      );
 }
 
 // ===========================================================================
@@ -235,7 +147,8 @@ String quizId(String q) => textId(q);
 /// How many questions a mode can offer.
 int quizPoolSize(String mode, int libraryCount) => switch (mode) {
       'vocab' => englishWords.length * 2,
-      'dictionary' || 'khmer' => dipTerms.length,
+      'dictionary' => dipTerms.length * 2,
+      'khmer' => dipTerms.length,
       'facts' => diplomacyFacts.length,
       'library' => libraryCount,
       _ => englishWords.length + dipTerms.length * 2 + diplomacyFacts.length + libraryCount,
@@ -274,7 +187,7 @@ List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? r
       ];
   final all = switch (mode) {
     'vocab' => vocab(),
-    'dictionary' => dict(),
+    'dictionary' => [...dict(), ...khmer()],
     'khmer' => khmer(),
     'facts' => facts(),
     'library' => lib(),
@@ -321,7 +234,8 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
   final _wrong = <_Q>[];
   final _start = DateTime.now();
 
-  String get _label => quizModes.firstWhere((m) => m.$1 == widget.mode, orElse: () => quizModes.last).$2;
+  String get _label => quizLabel(widget.mode);
+  bool get _lib => isLibraryQuiz(widget.mode);
 
   @override
   void initState() {
@@ -331,8 +245,10 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
 
   Future<void> _init() async {
     var libQs = <Map<String, dynamic>>[];
-    if (widget.mode == 'library' || widget.mode == 'mixed') {
-      final docs = await _libraryLessons(const ['general', 'other', 'diplomatic', 'note_verbale', 'vocabulary', 'grammar', 'ielts']);
+    if (_lib || widget.mode == 'mixed') {
+      final docs = widget.mode.startsWith('gen-')
+          ? await _libraryLessons(const ['general'], subcategory: widget.mode.substring(4))
+          : await _libraryLessons(const ['general', 'other', 'diplomatic', 'note_verbale', 'vocabulary', 'grammar', 'ielts']);
       libQs = [for (final d in docs) ...cleanQuestions((d['lesson'] as Map)['quiz'])];
       _docs = docs;
     }
@@ -340,9 +256,9 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
     setState(() => _libQs = libQs);
   }
 
-  bool get _aiLibrary => widget.mode == 'library' && _docs.isNotEmpty && ref.read(aiServiceProvider).available;
+  bool get _aiLibrary => _lib && _docs.isNotEmpty && ref.read(aiServiceProvider).available;
 
-  int get _available => _aiLibrary ? 50 : max(quizPoolSize(widget.mode, _libQs?.length ?? 0), widget.mode == 'library' ? 0 : 50);
+  int get _available => _aiLibrary ? 50 : max(quizPoolSize(_lib ? 'library' : widget.mode, _libQs?.length ?? 0), _lib ? 0 : 50);
 
   /// Fresh "thinking" questions written by AI from random parts of the documents.
   Future<List<Map<String, dynamic>>> _aiQuestions(int count) async {
@@ -398,8 +314,8 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
       if (!mounted) return;
     }
     setState(() {
-      _qs = buildQuiz(widget.mode, lib,
-          count: min(_count, widget.mode == 'library' ? lib.length : _count), seen: {...?ref.read(appProvider).data.seen['quiz.seen']});
+      _qs = buildQuiz(_lib ? 'library' : widget.mode, lib,
+          count: min(_count, _lib ? lib.length : _count), seen: {...?ref.read(appProvider).data.seen['quiz.seen']});
       _started = true;
       _i = 0;
       _correct = 0;
@@ -462,6 +378,7 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
     setState(() => _over = true);
     final ctrl = ref.read(appProvider.notifier);
     final d = ctrl.data;
+    ctrl.setDraft('game.quiz.last', widget.mode);
     for (final k in ['quiz.best', 'quiz.best.${widget.mode}']) {
       if (_score > (int.tryParse(d.drafts['game.$k'] ?? '') ?? 0)) ctrl.setDraft('game.$k', '$_score');
     }
@@ -492,8 +409,10 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
         if (_started && qs != null && qs.isEmpty)
           AppCard(
             child: Text(
-              widget.mode == 'library'
-                  ? 'No library questions yet. Sign in, and when the administrator publishes documents, their quizzes appear here.'
+              _lib
+                  ? (Backend.signedIn
+                      ? 'No questions yet for $_label. They appear when the administrator publishes General Knowledge documents with this topic in Library Resources.'
+                      : 'Sign in to play with questions from Library Resources.')
                   : 'No questions available.',
               style: TextStyle(color: mutedText(context)),
             ),
@@ -523,7 +442,7 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
             for (final n in const [10, 20, 30, 40, 50])
               ChoiceChip(label: Text('$n'), selected: _count == n, onSelected: _making ? null : (_) => setState(() => _count = n)),
           ]),
-          if (widget.mode == 'library' && _count > avail)
+          if (_lib && _count > avail)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text('This mode has $avail questions, so you will get $avail.', style: const TextStyle(color: AppColors.amber, fontWeight: FontWeight.w600)),
@@ -686,7 +605,7 @@ class _HangmanScreenState extends ConsumerState<HangmanScreen> {
   String get _pool => 'game.hangman.${widget.source}';
   bool get _library => widget.source == 'general' || widget.source == 'other';
   bool get _all => widget.source == 'all';
-  String get _label => hangmanSources.firstWhere((s) => s.$1 == widget.source, orElse: () => hangmanSources.first).$2;
+  String get _label => widget.source == 'other' ? 'Library: Others' : hangmanSources.firstWhere((s) => s.$1 == widget.source, orElse: () => hangmanSources.first).$2;
 
   @override
   void initState() {
@@ -775,6 +694,7 @@ class _HangmanScreenState extends ConsumerState<HangmanScreen> {
     });
     ctrl.markSeen(_pool, [_w!.answer]);
     final d = ctrl.data;
+    ctrl.setDraft('game.hangman.last', widget.source);
     for (final k in ['hangman.best', 'hangman.best.${widget.source}']) {
       if (_streak > (int.tryParse(d.drafts['game.$k'] ?? '') ?? 0)) ctrl.setDraft('game.$k', '$_streak');
     }

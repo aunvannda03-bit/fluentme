@@ -13,6 +13,8 @@ import 'package:fluentme/features/english/pronunciation_screen.dart';
 import 'package:fluentme/core/services/voice_services.dart';
 import 'package:fluentme/data/content/grammar_test.dart';
 import 'package:fluentme/features/games/games_screens.dart';
+import 'package:fluentme/features/games/learn_play.dart';
+import 'package:fluentme/features/library/library_screens.dart' show generalTopics, librarySubs;
 import 'package:fluentme/features/ielts/ielts_exam_screen.dart';
 import 'package:fluentme/data/content/fluency_content.dart';
 import 'package:fluentme/features/practice/flashcards_screen.dart' show deckFor;
@@ -316,6 +318,30 @@ void main() {
       final d = AppData();
       d.drafts['plan.focus'] = 'diplomacy';
       expect(Stats(d).plan().map((e) => e.$1.key), contains('en-dip-lab'));
+    });
+  });
+
+  group('Learn & Play', () {
+    test('quiz topics are in the requested order', () {
+      expect([for (final m in quizModes) m.$1], ['mixed', 'vocab', 'facts', 'dictionary', 'general']);
+      expect([for (final m in hangmanSources) m.$1], ['all', 'vocab', 'dictionary', 'general']);
+    });
+    test('every General Language topic matches a library sub-topic', () {
+      expect([for (final m in generalModes) m.$1.substring(4)], generalTopics.keys.toList());
+      expect(generalModes.every((m) => isLibraryQuiz(m.$1)), isTrue);
+      expect(isLibraryQuiz('vocab'), isFalse);
+      expect(quizLabel('gen-asean'), 'ASEAN');
+      expect(quizLabel('khmer'), 'Khmer ↔ English');
+      expect(librarySubs('general'), same(generalTopics));
+    });
+    test('Diplomatic Dictionary mixes Khmer ↔ English questions', () {
+      final qs = buildQuiz('dictionary', const [], count: 50);
+      expect(qs.length, 50);
+      expect(qs.any((q) => q.tag == 'Khmer'), isTrue);
+    });
+    test('stars', () {
+      expect([0, 50, 75, 90].map(quizStars), [0, 1, 2, 3]);
+      expect([0, 3, 7, 12].map(hangmanStars), [0, 1, 2, 3]);
     });
   });
 }
