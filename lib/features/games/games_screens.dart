@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/services/account.dart';
 import '../../core/services/ai_service.dart';
 import '../../core/services/backend.dart';
 import '../../core/theme/app_colors.dart';
@@ -108,15 +109,20 @@ bool isLibraryQuiz(String mode) => mode == 'library' || mode.startsWith('gen-');
 
 /// Published library lessons of the given types (signed-in only), optionally
 /// limited to one sub-topic.
-Future<List<Map<String, dynamic>>> _libraryLessons(List<String> categories, {String? subcategory}) async {
+/// Admins also get documents marked "Admin only", so they can try them.
+Future<List<Map<String, dynamic>>> _libraryLessons(WidgetRef ref, List<String> categories, {String? subcategory}) async {
   if (!Backend.signedIn) return const [];
+  var admin = false;
+  try {
+    admin = await ref.read(isAdminProvider.future);
+  } catch (_) {}
   try {
     var query = Supabase.instance.client
         .from('library_items')
         .select('title,category,lesson,content_text')
         .inFilter('category', categories)
-        .eq('published', true)
         .eq('status', 'ready');
+    if (!admin) query = query.eq('published', true);
     if (subcategory != null) query = query.eq('subcategory', subcategory);
     final rows = await query;
     return [for (final r in rows) if (r['lesson'] is Map) Map<String, dynamic>.from(r)];
@@ -164,8 +170,12 @@ _Q _fromMap(Map<String, dynamic> q, Random r, String tag) {
   final opts = [...(q['options'] as List).map((x) => '$x')];
   final correct = opts[q['answer'] as int];
   opts.shuffle(r);
-  return _Q('${q['q']}', opts, opts.indexOf(correct), tag, '${q['explanation'] ?? ''}');
+  return _Q(stripTypeTag('${q['q']}'), opts, opts.indexOf(correct), tag, stripTypeTag('${q['explanation'] ?? ''}'));
 }
+
+/// Removes a library type written in brackets after a title, e.g. "'ASEAN (general)'".
+String stripTypeTag(String text) =>
+    text.replaceAll(RegExp(r"\s*\((general|other|others|diplomatic|note_verbale|vocabulary|grammar|ielts)\)", caseSensitive: false), '');
 
 /// Every question a mode can offer from built-in content (and, for "mixed",
 /// the saved library questions), without picking.
@@ -270,8 +280,8 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
     var libQs = <Map<String, dynamic>>[];
     if (_lib || widget.mode == 'mixed') {
       final docs = widget.mode.startsWith('gen-')
-          ? await _libraryLessons(const ['general'], subcategory: widget.mode.substring(4))
-          : await _libraryLessons(const ['general', 'other', 'diplomatic', 'note_verbale', 'vocabulary', 'grammar', 'ielts']);
+          ? await _libraryLessons(ref, const ['general'], subcategory: widget.mode.substring(4))
+          : await _libraryLessons(ref, const ['general', 'other', 'diplomatic', 'note_verbale', 'vocabulary', 'grammar', 'ielts']);
       libQs = [for (final d in docs) ...cleanQuestions((d['lesson'] as Map)['quiz'])];
       _docs = docs;
     }
@@ -734,7 +744,7 @@ class _HangmanScreenState extends ConsumerState<HangmanScreen> {
     var words = <HangWord>[];
     if (_all) words = [...builtInWords('dictionary'), ...builtInWords('vocab')];
     if (_library || _all) {
-      final docs = await _libraryLessons(_all ? const ['general', 'other'] : [widget.source]);
+      final docs = await _libraryLessons(ref, _all ? const ['general', 'other'] : [widget.source]);
       for (final d in docs) {
         for (final h in ((d['lesson'] as Map)['hangman'] as List? ?? const [])) {
           if (h is Map && h['answer'] is String && h['clue'] is String) {

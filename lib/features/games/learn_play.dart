@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/services/account.dart';
 import '../../core/services/backend.dart';
 import '../../data/app_controller.dart';
 import '../../data/models.dart';
@@ -781,8 +782,14 @@ class QuizTopicsScreen extends ConsumerWidget {
 /// How many published General Knowledge documents each topic has.
 final generalTopicCounts = FutureProvider.autoDispose<Map<String, int>>((ref) async {
   if (!Backend.signedIn) return const {};
+  var admin = false;
   try {
-    final rows = await Supabase.instance.client.from('library_items').select('subcategory').eq('category', 'general').eq('published', true).eq('status', 'ready');
+    admin = await ref.read(isAdminProvider.future);
+  } catch (_) {}
+  try {
+    var q = Supabase.instance.client.from('library_items').select('subcategory').eq('category', 'general').eq('status', 'ready');
+    if (!admin) q = q.eq('published', true);
+    final rows = await q;
     final out = <String, int>{};
     for (final r in rows) {
       final k = '${r['subcategory']}';

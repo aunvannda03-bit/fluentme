@@ -408,4 +408,9 @@ void main() {
       expect(list[0].title, 'Multilateral Negotiation');
     });
   });
+
+  test('library type tags are removed from question text', () {
+    expect(stripTypeTag("According to 'ASEAN (general)', what is the aim?"), "According to 'ASEAN', what is the aim?");
+    expect(stripTypeTag('Under the Vienna Convention (1961), …'), 'Under the Vienna Convention (1961), …');
+  });
 }
