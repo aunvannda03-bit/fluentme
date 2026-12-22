@@ -31,6 +31,27 @@ class ConfRole {
         'personality': personality,
         if (moderator) 'moderator': true,
       };
+
+  /// Full record for saving edits (includes gender).
+  Map<String, Object> toStore() => {...toJson(), 'female': female};
+
+  static ConfRole fromStore(Map m) => ConfRole(
+        '${m['id'] ?? 'x'}',
+        _s(m['name'], 'Participant'),
+        moderator: m['moderator'] == true,
+        female: m['female'] == true,
+        position: _s(m['position']),
+        interests: _s(m['interests']),
+        objectives: _s(m['objectives']),
+        redLines: _s(m['red_lines']),
+        preferred: _s(m['preferred']),
+        personality: _s(m['personality']),
+      );
+}
+
+String _s(Object? v, [String fallback = '']) {
+  final t = '${v ?? ''}'.trim();
+  return t.isEmpty ? fallback : t;
 }
 
 class ConfScenario {
@@ -41,7 +62,21 @@ class ConfScenario {
 
   /// Seats the learner may take (everyone except the AI moderator).
   List<ConfRole> get seats => [for (final r in roles) if (!r.moderator) r];
-  ConfRole get moderator => roles.firstWhere((r) => r.moderator);
+  ConfRole get moderator => roles.firstWhere((r) => r.moderator, orElse: () => _chair('Meeting Chair', title));
+
+  /// The same scenario with only the first [n] seats (the moderator stays).
+  ConfScenario withSeats(int n, {ConfRole? keep}) {
+    final chosen = seats.take(n).toList();
+    if (keep != null && !chosen.contains(keep) && chosen.isNotEmpty) chosen[chosen.length - 1] = keep;
+    return ConfScenario(title, setting, objectives, [moderator, ...seats.where(chosen.contains)]);
+  }
+
+  Map<String, Object> toStore() => {'title': title, 'setting': setting, 'objectives': objectives, 'roles': [for (final r in roles) r.toStore()]};
+
+  static ConfScenario fromStore(Map m) {
+    final roles = [for (final r in (m['roles'] as List? ?? const [])) if (r is Map) ConfRole.fromStore(r)];
+    return ConfScenario(_s(m['title'], 'My situation'), _s(m['setting']), [for (final o in (m['objectives'] as List? ?? const [])) if ('$o'.trim().isNotEmpty) '$o'.trim()], roles);
+  }
 }
 
 class ConfType {
@@ -49,7 +84,20 @@ class ConfType {
   final String id, title, description;
   final IconData icon;
   final List<ConfScenario> scenarios;
+
+  Map<String, Object> toStore() => {'id': id, 'title': title, 'description': description, 'scenarios': [for (final x in scenarios) x.toStore()]};
+
+  static ConfType fromStore(Map m) {
+    final id = '${m['id']}';
+    final base = conferenceTypes.where((t) => t.id == id).firstOrNull;
+    return ConfType(id, _s(m['title'], base?.title ?? 'Simulation'), _s(m['description'], base?.description ?? ''), base?.icon ?? Icons.groups_rounded,
+        [for (final x in (m['scenarios'] as List? ?? const [])) if (x is Map) ConfScenario.fromStore(x)]);
+  }
 }
+
+/// Seat ids, in order, for participants the learner adds.
+const confSeatIds = ['a', 'b', 'c', 'd', 'e', 'f'];
+const confMaxSeats = 6;
 
 ConfRole _chair(String name, String agenda, {bool female = true}) => ConfRole(
       'chair',

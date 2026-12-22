@@ -15,6 +15,7 @@ import '../../data/stats.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/premium.dart';
 import '../home/home_screen.dart';
+import 'conference_editor.dart';
 import 'conference_screen.dart';
 
 /// Label prefix for every diplomacy activity in the learning log, so the
@@ -233,12 +234,22 @@ class SimulatorScreen extends ConsumerWidget {
 
   /// Multilateral conference: choose a scenario and a seat, then start.
   Future<void> _startConference(BuildContext context, WidgetRef ref, ConfType type) async {
+    if (type.scenarios.isEmpty) return;
     var sc = type.scenarios.first;
     var me = sc.seats.first;
+    var parties = sc.seats.length;
     var voice = true;
     var minutes = 15;
     var level = 'advanced';
-    final go = await showModalBottomSheet<bool>(
+    Widget head(BuildContext c, String text, String editLabel) => Row(children: [
+          Expanded(child: Text(text, style: const TextStyle(fontWeight: FontWeight.w800))),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(c, 'edit'),
+            icon: const Icon(Icons.edit_rounded, size: 18),
+            label: Text(editLabel),
+          ),
+        ]);
+    final go = await showModalBottomSheet<Object>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -252,7 +263,7 @@ class SimulatorScreen extends ConsumerWidget {
             const SizedBox(height: 4),
             Text(type.description, style: TextStyle(color: mutedText(c), height: 1.4)),
             const SizedBox(height: 14),
-            const Text('1. Choose the situation', style: TextStyle(fontWeight: FontWeight.w800)),
+            head(c, '1. Choose the situation', 'Edit'),
             const SizedBox(height: 6),
             for (final x in type.scenarios)
               Padding(
@@ -262,6 +273,7 @@ class SimulatorScreen extends ConsumerWidget {
                   onTap: () => set(() {
                     sc = x;
                     me = x.seats.first;
+                    parties = x.seats.length;
                   }),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Icon(sc == x ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: AppColors.blue),
@@ -281,11 +293,27 @@ class SimulatorScreen extends ConsumerWidget {
                 ),
               ),
             const SizedBox(height: 8),
-            const Text('2. Choose your role', style: TextStyle(fontWeight: FontWeight.w800)),
+            head(c, '2. Choose your role', 'Edit roles'),
+            if (sc.seats.length > 2) ...[
+              Text('Parties taking part', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: mutedText(c))),
+              const SizedBox(height: 4),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (var n = 2; n <= sc.seats.length; n++)
+                  ChoiceChip(
+                    label: Text('$n'),
+                    selected: parties == n,
+                    onSelected: (_) => set(() {
+                      parties = n;
+                      if (!sc.seats.take(n).contains(me)) me = sc.seats.first;
+                    }),
+                  ),
+              ]),
+              const SizedBox(height: 8),
+            ],
             Text('You control this seat. AI plays every other participant, and the ${sc.moderator.name} (AI) chairs the meeting.',
                 style: TextStyle(fontSize: 12.5, color: mutedText(c))),
             const SizedBox(height: 6),
-            for (final r in sc.seats)
+            for (final r in sc.seats.take(parties))
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Material(
@@ -333,8 +361,14 @@ class SimulatorScreen extends ConsumerWidget {
         ),
       ),
     );
-    if (go != true || !context.mounted) return;
-    context.push('/diplomacy/conference', extra: ConferenceConfig(type: type, scenario: sc, me: me, voice: voice, minutes: minutes, level: level));
+    if (!context.mounted) return;
+    if (go == 'edit') {
+      final i = type.scenarios.indexOf(sc);
+      await context.push('/diplomacy/conference/edit', extra: (type.id, i < 0 ? 0 : i));
+      return;
+    }
+    if (go != true) return;
+    context.push('/diplomacy/conference', extra: ConferenceConfig(type: type, scenario: sc.withSeats(parties, keep: me), me: me, voice: voice, minutes: minutes, level: level));
   }
 
   static Widget _kv(BuildContext c, String k, String v) => Padding(
@@ -391,11 +425,11 @@ class SimulatorScreen extends ConsumerWidget {
           ),
         const SizedBox(height: 4),
         const SectionTitle('Multilateral & crisis simulations'),
-        for (final t in conferenceTypes)
+        for (final t in conferenceList(d))
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: AppCard(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
               onTap: ai.available ? () => _startConference(context, ref, t) : null,
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
@@ -412,11 +446,22 @@ class SimulatorScreen extends ConsumerWidget {
                     Text(t.description, style: TextStyle(fontSize: 14, color: mutedText(context), height: 1.4)),
                     const SizedBox(height: 6),
                     Text('Situations: ${t.scenarios.map((s) => s.title.split(':').first).join(' · ')}', style: const TextStyle(fontSize: 13, height: 1.35)),
-                    Text('You: choose your seat · AI: ${t.scenarios.first.roles.length - 1} other participants + moderator', style: const TextStyle(fontSize: 13, height: 1.35)),
+                    Text('You: choose your seat · AI: the other parties + moderator', style: const TextStyle(fontSize: 13, height: 1.35)),
                   ]),
+                ),
+                IconButton(
+                  tooltip: 'Edit',
+                  onPressed: () => context.push('/diplomacy/conference/edit', extra: (t.id, 0)),
+                  icon: const Icon(Icons.edit_rounded, color: AppColors.blue),
                 ),
               ]),
             ),
+          ),
+        if (conferenceEdited(d))
+          TextButton.icon(
+            onPressed: () => resetConferences(ref.read(appProvider.notifier)),
+            icon: const Icon(Icons.restore_rounded),
+            label: const Text('Restore the original multilateral simulations'),
           ),
         if (edited)
           TextButton.icon(

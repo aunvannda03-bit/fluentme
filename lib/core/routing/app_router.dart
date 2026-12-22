@@ -18,6 +18,7 @@ import '../../features/ielts/ielts_exam_screen.dart';
 import '../../features/english/pronunciation_screen.dart';
 import '../../features/games/games_screens.dart';
 import '../../features/games/learn_play.dart';
+import '../../features/diplomacy/conference_editor.dart';
 import '../../features/diplomacy/conference_screen.dart';
 import '../../features/library/library_screens.dart';
 import '../../features/library/pdf_viewer_screen.dart';
@@ -121,6 +122,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/diplomacy/lab', builder: (_, _) => const ResearchLabScreen()),
       GoRoute(path: '/diplomacy/simulator', builder: (_, _) => const SimulatorScreen()),
+      GoRoute(path: '/diplomacy/conference/edit', builder: (_, s) {
+        final (id, i) = s.extra! as (String, int);
+        return ConferenceEditScreen(typeId: id, scenario: i);
+      }),
       GoRoute(path: '/diplomacy/conference', builder: (_, s) => ConferenceScreen(config: s.extra! as ConferenceConfig)),
       GoRoute(
         path: '/diplomacy/writing',

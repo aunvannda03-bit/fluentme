@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:material_ui/material_ui.dart' show Icons;
 
 import 'package:fluentme/core/utils/ielts.dart';
 import 'package:fluentme/data/content/chinese_content.dart';
@@ -16,6 +17,7 @@ import 'package:fluentme/features/games/games_screens.dart';
 import 'package:fluentme/features/games/learn_play.dart';
 import 'package:fluentme/data/content/conference_content.dart';
 import 'package:fluentme/features/diplomacy/conference_screen.dart' show conferenceVoices;
+import 'package:fluentme/features/diplomacy/conference_editor.dart' show conferenceList;
 import 'package:fluentme/features/library/library_screens.dart' show generalTopics, librarySubs;
 import 'package:fluentme/features/ielts/ielts_exam_screen.dart';
 import 'package:fluentme/data/content/fluency_content.dart';
@@ -380,6 +382,30 @@ void main() {
       expect(aiTopicFor('vocab'), 'en_vocab');
       expect(aiTopicFor('gen-asean'), 'asean');
       expect(aiTopicFor('mixed'), 'mixed');
+    });
+  });
+
+  group('Conference editing', () {
+    test('types survive save and load, and seats can be trimmed', () {
+      final t = conferenceTypes.first;
+      final back = ConfType.fromStore(jsonDecode(jsonEncode(t.toStore())) as Map);
+      expect(back.title, t.title);
+      expect(back.scenarios.first.roles.map((r) => r.name), t.scenarios.first.roles.map((r) => r.name));
+      expect(back.scenarios.first.roles.map((r) => r.female), t.scenarios.first.roles.map((r) => r.female));
+      final sc = t.scenarios.first;
+      final three = sc.withSeats(3, keep: sc.seats.last);
+      expect(three.seats, hasLength(3));
+      expect(three.seats, contains(sc.seats.last));
+      expect(three.roles.where((r) => r.moderator), hasLength(1));
+    });
+    test('edited list keeps all four types', () {
+      final d = AppData();
+      final edited = ConfType('peace', 'My peace talks', 'x', Icons.abc, conferenceTypes[2].scenarios);
+      d.drafts['conf.types'] = jsonEncode([edited.toStore()]);
+      final list = conferenceList(d);
+      expect(list, hasLength(4));
+      expect(list[2].title, 'My peace talks');
+      expect(list[0].title, 'Multilateral Negotiation');
     });
   });
 }
