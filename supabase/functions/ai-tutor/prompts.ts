@@ -77,6 +77,22 @@ const FLUENCY: Record<string, { title: string; persona: string; focus: string }>
   policy: { title: "Diplomatic Writing & Policy Briefs", persona: "a policy writing coach and senior reviewer", focus: "planning and explaining policy briefs, statements, formal letters and meeting summaries" },
 };
 
+// Topics for AI-written general-knowledge quizzes and Hangman words.
+const GENERAL_TOPICS: Record<string, string> = {
+  world_geography: "World geography: continents, countries and capitals, rivers, mountains, seas, climate zones and regions",
+  world_history: "World history: major civilisations, empires, revolutions, world wars, decolonisation and the founding of international organisations",
+  economy_trade: "Economy and trade: basic economics, international trade, investment, agriculture and agricultural investment, industry, services, tourism and development",
+  asean: "ASEAN: its founding, members, institutions, pillars, charter, principles and regional cooperation",
+  cambodia_culture: "Cambodia and Khmer culture: history, Angkor, geography, arts, festivals, language, traditions and customs",
+  sport: "Sport: major international sports, rules, the Olympic Games, World Cups and well-known sporting traditions (no recent results)",
+  logic: "Logic and brain challenges: number patterns, reasoning puzzles, word logic, lateral thinking and simple maths problems with one clear answer",
+  administration: "Public administration and management: government structures, the civil service, public policy, organisational management, office procedures and good governance",
+  en_vocab: "Advanced English vocabulary for IELTS Academic and professional work (band 6.5-8): meanings, natural use in context, collocations, synonyms and word forms",
+  dip_terms: "Diplomatic and international-relations terminology: protocol, treaties, negotiation, the UN system, trade and consular terms, their meanings and correct use",
+  dip_facts: "Diplomacy and international organisations: the UN system, ASEAN, the WTO, major treaties and conventions, diplomatic practice and protocol",
+  mixed: "A mix of world geography, world history, economy and trade, ASEAN, Cambodia and Khmer culture, sport, logic puzzles and public administration",
+};
+
 // Distinct AI teacher roles for the Diplomatic English module.
 const ROLES: Record<string, { name: string; style: string; vocab: string; correction: string; criteria: string }> = {
   diplomatic: {
@@ -575,6 +591,73 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
         validate: (v) => Array.isArray(v.questions) && v.questions.length === count &&
           (v.questions as Input[]).every((q) => typeof q.q === "string" && Array.isArray(q.options) && (q.options as unknown[]).length >= 3 &&
             typeof q.answer === "number" && q.answer >= 0 && q.answer < (q.options as unknown[]).length),
+      };
+    }
+    case "general_quiz": {
+      const count = num(input.count, 5, 25, 10);
+      const topic = GENERAL_TOPICS[str(input.topic, 30)] ?? GENERAL_TOPICS.mixed;
+      const avoid = strList(input.avoid, 80, 120);
+      return {
+        maxTokens: 300 + count * 170,
+        system: `${SAFE} You write multiple-choice general-knowledge questions in British English for an adult learner preparing for diplomatic and international work. ` +
+          "Use only well-established, stable facts that do not change from year to year (no current office holders, latest statistics, recent results or rankings). " +
+          "On contested political questions, test what is factual and widely agreed, and keep a neutral tone. Make questions make the learner think: reasons, causes, comparisons, applying knowledge, not only dates. " +
+          "Exactly one option must be correct; the others must be plausible but clearly wrong. Mix easy, medium and hard. Every question must differ from the others and from the ones to avoid. " +
+          JSON_RULE,
+        user: `Topic: ${topic}.\n` + (avoid.length ? `Do not repeat these (or ask about the same fact): ${avoid.join(" | ")}\n` : "") +
+          `Write exactly ${count} questions. Return JSON: {"questions":[{"q":string,"options":[string] (4),"answer":number (0-based),"explanation":string (one sentence)}]}`,
+        validate: (v) => Array.isArray(v.questions) && v.questions.length === count &&
+          (v.questions as Input[]).every((q) => typeof q.q === "string" && Array.isArray(q.options) && (q.options as unknown[]).length === 4 &&
+            typeof q.answer === "number" && q.answer >= 0 && q.answer < 4),
+      };
+    }
+    case "general_hangman": {
+      const count = num(input.count, 5, 30, 15);
+      const topic = GENERAL_TOPICS[str(input.topic, 30)] ?? GENERAL_TOPICS.mixed;
+      const avoid = strList(input.avoid, 150, 30);
+      return {
+        maxTokens: 200 + count * 60,
+        system: `${SAFE} You make word-guessing (Hangman) puzzles in British English. Answers are well-known words or short names (3-14 letters, English letters and spaces only, at most 2 words). Clues are one short sentence that never contains the answer. Use stable facts only. ${JSON_RULE}`,
+        user: `Topic: ${topic}.\n` + (avoid.length ? `Do not use these answers: ${avoid.join(", ")}\n` : "") +
+          `Make exactly ${count} different puzzles. Return JSON: {"words":[{"answer":string,"clue":string}]}`,
+        validate: (v) => Array.isArray(v.words) && v.words.length >= Math.min(5, count) &&
+          (v.words as Input[]).every((w) => typeof w.answer === "string" && typeof w.clue === "string"),
+      };
+    }
+    case "conference_turn": {
+      const sc = (input.scenario ?? {}) as Input;
+      const parts = (Array.isArray(input.participants) ? input.participants : []).slice(0, 7) as Input[];
+      if (parts.length < 2) return null;
+      const userId = str(input.user_role, 20);
+      const ids = parts.map((p) => str(p.id, 20));
+      const moderator = parts.find((p) => p.moderator === true);
+      const roster = parts.map((p) =>
+        `[${str(p.id, 20)}] ${str(p.name, 80)}${p.moderator === true ? " (MODERATOR)" : ""}${str(p.id, 20) === userId ? " (PLAYED BY THE LEARNER)" : ""}` +
+        (str(p.id, 20) === userId ? "" :
+          `\n  Position: ${str(p.position, 300)}\n  Interests: ${str(p.interests, 300)}\n  Objectives: ${str(p.objectives, 300)}\n  Red lines: ${str(p.red_lines, 300)}\n  Preferred outcome: ${str(p.preferred, 300)}\n  Personality: ${str(p.personality, 200)}`)
+      ).join("\n");
+      const h = Array.isArray(input.history) ? (input.history as Input[]).slice(-30) : [];
+      const convo = h.map((m) => `[${str(m.speaker, 20)}]: ${str(m.text, 600)}`).join("\n");
+      const message = str(input.message, 1200);
+      const addressed = str(input.addressed, 20);
+      const opening = !message && h.length === 0;
+      return {
+        maxTokens: 900,
+        system: `${SAFE} You run a realistic multilateral diplomatic conference simulation in British English for a learner practising diplomatic English. ` +
+          "You voice every participant EXCEPT the one played by the learner. Each AI participant keeps its own independent position, interests, objectives, red lines, preferred outcome and personality from the roster; they do NOT automatically agree with the learner or with each other. They may accept, reject, challenge, ask questions, propose alternatives or support another party's proposal, and they shift only when given good reasons, concessions or guarantees. Red lines are never crossed. " +
+          `The moderator${moderator ? ` [${str(moderator.id, 20)}]` : ""} chairs: opens the meeting, keeps order, gives the floor, summarises when useful and moves the agenda on. ` +
+          "Use a realistic turn-based conference: NOT every participant speaks each time. Usually 1-3 speakers per reply (the moderator only when chairing is needed). If the learner addresses one participant, that participant answers first. " +
+          "Each turn is concise and diplomatic (1-3 sentences, under 70 words), in a distinct voice. Never write lines for the learner's role. This is a fictional training scenario: do not present anything as a real government's position. " +
+          JSON_RULE,
+        user: `Scenario: ${str(sc.title, 120)}\nSituation: ${str(sc.setting, 700)}\nMeeting objectives: ${strList(sc.objectives, 6, 200).join("; ")}\n\nParticipants:\n${roster}\n\n` +
+          `<learner>\n${convo || "(The meeting has not started.)"}\n` +
+          (message ? `[${userId}] (learner)${addressed && addressed !== "all" ? ` addressing [${addressed}]` : ""}: ${message}\n` : "") + `</learner>\n` +
+          (opening
+            ? "Open the meeting: the moderator welcomes delegates, states the agenda in one or two sentences, and gives the floor; then 1-2 participants (not the learner) make short opening statements. End by inviting the learner's role to speak."
+            : "Continue the meeting with the next realistic turns in response to the learner.") +
+          `\nReturn JSON: {"turns":[{"speaker":string (one of ${ids.filter((x) => x !== userId).join(", ")}),"text":string}],"next":string (the id of who should speak next, often the learner's ${userId}),"status":string (a 6-12 word note on where the negotiation stands)}`,
+        validate: (v) => Array.isArray(v.turns) && v.turns.length >= 1 && v.turns.length <= 5 &&
+          (v.turns as Input[]).every((t) => typeof t.text === "string" && ids.includes(str(t.speaker, 20)) && str(t.speaker, 20) !== userId),
       };
     }
     case "define_word": {

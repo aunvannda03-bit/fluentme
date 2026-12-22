@@ -172,14 +172,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       showMessage(context, 'Please choose a PDF smaller than 20 MB.');
       return;
     }
-    final details = await showModalBottomSheet<(String, String, String?, String)>(
+    final details = await showModalBottomSheet<(String, String, String?, String, bool)>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (c) => _UploadForm(fileName: f.name),
     );
     if (details == null || !mounted) return;
-    final (title, category, skill, description) = details;
+    final (title, category, skill, description, everyone) = details;
     final safe = f.name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-');
     final path = '${_uuid()}/${safe.isEmpty ? 'document' : (safe.length > 100 ? safe.substring(0, 100) : safe)}.pdf';
     final db = Supabase.instance.client;
@@ -205,7 +205,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
       if (mounted) setState(() => _uploadStep = 'Building the lesson with AI… (up to a minute)');
       await db.functions.invoke('library-process', body: {'id': row['id'], 'text': text, 'pages': pageCount});
-      if (mounted) showMessage(context, 'Lesson ready. Open it to check, then publish it for learners.');
+      if (everyone) {
+        await db.from('library_items').update({'published': true}).eq('id', row['id']);
+        if (mounted) showMessage(context, 'Lesson ready and visible to everyone.');
+      } else if (mounted) {
+        showMessage(context, 'Lesson ready. Only admins can see it. Open it to make it visible to everyone.');
+      }
     } catch (e) {
       if (mounted) showMessage(context, _msg(e));
     } finally {
@@ -353,7 +358,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 child: const Text('Clear'),
               ),
           ]),
-          _Pager(page: page, pages: pages, onPage: (p) => setState(() => _page = p)),
           const SizedBox(height: 6),
           if (_error != null) AppCard(child: Text(_error!)),
           if (_items == null && _error == null) const LoadingRow('Loading the library…'),
@@ -406,7 +410,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       color: switch (status) { 'ready' => AppColors.success, 'failed' => AppColors.error, _ => AppColors.amber },
                       filled: false,
                     ),
-                    TagPill(published ? 'Published' : 'Not published', color: published ? AppColors.blue : Colors.grey, filled: false),
+                    TagPill(published ? 'Everyone' : 'Admin only', color: published ? AppColors.blue : Colors.grey, filled: false),
                   ]),
                 ),
             ]),
@@ -431,6 +435,7 @@ class _UploadFormState extends State<_UploadForm> {
   String _cat = 'diplomatic';
   String _skill = 'reading';
   String _topic = 'world_geography';
+  bool _everyone = true;
 
   @override
   void dispose() {
@@ -481,7 +486,20 @@ class _UploadFormState extends State<_UploadForm> {
             ),
           const SizedBox(height: 8),
           TextField(controller: _desc, maxLength: 600, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Note for learners (optional)')),
+          const Text('Who can see this document?', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: true, icon: Icon(Icons.public_rounded), label: Text('Everyone')),
+              ButtonSegment(value: false, icon: Icon(Icons.lock_rounded), label: Text('Admin only')),
+            ],
+            selected: {_everyone},
+            onSelectionChanged: (v) => setState(() => _everyone = v.first),
+          ),
           const SizedBox(height: 4),
+          Text(_everyone ? 'All signed-in learners can open it once the lesson is ready.' : 'Only admins can open it. You can make it visible to everyone later.',
+              style: TextStyle(fontSize: 12, color: mutedText(context))),
+          const SizedBox(height: 8),
           Text('Upload only documents you have the right to share. Text PDFs are fastest. Scanned PDFs (up to 14 MB) are read by AI, which takes longer.',
               style: TextStyle(fontSize: 12, color: mutedText(context))),
           const SizedBox(height: 12),
@@ -489,7 +507,7 @@ class _UploadFormState extends State<_UploadForm> {
             onPressed: () {
               final t = _title.text.trim();
               if (t.isEmpty) return;
-              Navigator.pop(context, (t, _cat, _cat == 'ielts' ? _skill : (_cat == 'general' ? _topic : null), _desc.text.trim()));
+              Navigator.pop(context, (t, _cat, _cat == 'ielts' ? _skill : (_cat == 'general' ? _topic : null), _desc.text.trim(), _everyone));
             },
             child: const Text('Upload and build lesson'),
           ),
@@ -592,19 +610,19 @@ class _LibraryItemScreenState extends ConsumerState<LibraryItemScreen> {
         if (admin)
           AppCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Admin · status: ${it['status']}${it['published'] == true ? ' · published' : ' · not published'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text('Admin · status: ${it['status']} · ${it['published'] == true ? 'visible to everyone' : 'admin only'}', style: const TextStyle(fontWeight: FontWeight.w700)),
               if (it['error'] != null) Text('${it['error']}', style: const TextStyle(color: AppColors.error)),
               if (it['status'] != 'ready')
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text('Tap "Build lesson" first. "Publish" turns on when the lesson is ready.', style: TextStyle(fontSize: 12.5, color: mutedText(context))),
+                  child: Text('Tap "Build lesson" first. "Make visible to everyone" turns on when the lesson is ready.', style: TextStyle(fontSize: 12.5, color: mutedText(context))),
                 ),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 FilledButton.icon(
                   onPressed: _busy || it['status'] != 'ready' ? null : () => _admin('publish'),
-                  icon: Icon(it['published'] == true ? Icons.visibility_off_rounded : Icons.publish_rounded),
-                  label: Text(it['published'] == true ? 'Unpublish' : 'Publish to learners'),
+                  icon: Icon(it['published'] == true ? Icons.lock_rounded : Icons.public_rounded),
+                  label: Text(it['published'] == true ? 'Make admin only' : 'Make visible to everyone'),
                 ),
                 OutlinedButton.icon(onPressed: _busy ? null : () => _admin('process'), icon: const Icon(Icons.refresh_rounded), label: Text(it['status'] == 'ready' ? 'Rebuild lesson' : 'Build lesson')),
                 OutlinedButton.icon(onPressed: _busy ? null : () => _admin('delete'), icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error), label: const Text('Delete')),

@@ -148,14 +148,28 @@ String quizId(String q) => textId(q);
 /// How many questions a mode can offer.
 int quizPoolSize(String mode, int libraryCount) => switch (mode) {
       'vocab' => englishWords.length * 2,
-      'dictionary' => dipTerms.length * 2,
-      'khmer' => dipTerms.length,
+      'dictionary' => dipTerms.length * 3,
+      'khmer' => dipTerms.length * 2,
       'facts' => diplomacyFacts.length,
       'library' => libraryCount,
-      _ => englishWords.length + dipTerms.length * 2 + diplomacyFacts.length + libraryCount,
+      _ => englishWords.length * 2 + dipTerms.length * 3 + diplomacyFacts.length + libraryCount,
     };
 
-List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? rnd, int count = 10, Set<String> seen = const {}}) {
+/// The seen-question pool shared by every quiz (kept long so questions do
+/// not come back until the learner has been through the whole pool).
+const quizSeenPool = 'quiz.seen';
+const gameSeenCap = 3000;
+
+_Q _fromMap(Map<String, dynamic> q, Random r, String tag) {
+  final opts = [...(q['options'] as List).map((x) => '$x')];
+  final correct = opts[q['answer'] as int];
+  opts.shuffle(r);
+  return _Q('${q['q']}', opts, opts.indexOf(correct), tag, '${q['explanation'] ?? ''}');
+}
+
+/// Every question a mode can offer from built-in content (and, for "mixed",
+/// the saved library questions), without picking.
+List<_Q> quizCandidates(String mode, List<Map<String, dynamic>> libraryQs, {Random? rnd}) {
   final r = rnd ?? Random();
   List<_Q> vocab() => [
         for (final w in englishWords) _choice(r, 'Which word means: "${w.meaning}"?', w.word, [for (final x in englishWords) x.word], 'Vocabulary'),
@@ -165,10 +179,8 @@ List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? r
         for (final t in dipTerms) _choice(r, t.def, t.term, [for (final x in dipTerms) if (x.cat == t.cat || r.nextBool()) x.term], t.cat.label),
       ];
   List<_Q> khmer() => [
-        for (final t in dipTerms)
-          r.nextBool()
-              ? _choice(r, 'What is the Khmer for "${t.term}"?', t.km, [for (final x in dipTerms) x.km], 'Khmer')
-              : _choice(r, 'Which English term means "${t.km}"?', t.term, [for (final x in dipTerms) x.term], 'Khmer'),
+        for (final t in dipTerms) _choice(r, 'What is the Khmer for "${t.term}"?', t.km, [for (final x in dipTerms) x.km], 'Khmer'),
+        for (final t in dipTerms) _choice(r, 'Which English term means "${t.km}"?', t.term, [for (final x in dipTerms) x.term], 'Khmer'),
       ];
   List<_Q> facts() => [
         for (final (q, o, a) in diplomacyFacts)
@@ -177,15 +189,7 @@ List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? r
             return _Q(q, opts, opts.indexOf(o[a]), 'Knowledge');
           }(),
       ];
-  List<_Q> lib() => [
-        for (final q in libraryQs)
-          () {
-            final opts = [...(q['options'] as List<String>)];
-            final correct = opts[q['answer'] as int];
-            opts.shuffle(r);
-            return _Q(q['q'] as String, opts, opts.indexOf(correct), 'Library', '${q['explanation'] ?? ''}');
-          }(),
-      ];
+  List<_Q> lib() => [for (final q in libraryQs) _fromMap(q, r, 'Library')];
   final all = switch (mode) {
     'vocab' => vocab(),
     'dictionary' => [...dict(), ...khmer()],
@@ -194,23 +198,41 @@ List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? r
     'library' => lib(),
     _ => [...vocab(), ...dict(), ...khmer(), ...facts(), ...lib()],
   };
-  // Questions not seen recently come first, so replays bring new ones.
-  all.shuffle(r);
-  all.sort((a, b) => (seen.contains(quizId(a.q)) ? 1 : 0) - (seen.contains(quizId(b.q)) ? 1 : 0));
   final unique = <String>{};
-  final picked = all.where((q) => q.options.length >= 2 && q.answer >= 0 && unique.add(q.q)).take(count).toList();
+  return [for (final q in all) if (q.options.length >= 2 && q.answer >= 0 && unique.add(q.q)) q];
+}
+
+/// Orders questions: never-seen first (shuffled), then the least recently seen.
+List<_Q> freshFirst(List<_Q> qs, List<String> seen, {Random? rnd}) {
+  final order = {for (var i = 0; i < seen.length; i++) seen[i]: i};
+  final fresh = qs.where((q) => !order.containsKey(quizId(q.q))).toList()..shuffle(rnd ?? Random());
+  final old = qs.where((q) => order.containsKey(quizId(q.q))).toList()..sort((a, b) => order[quizId(a.q)]!.compareTo(order[quizId(b.q)]!));
+  return [...fresh, ...old];
+}
+
+/// Built-in quiz without AI: unseen questions first, topped up from the
+/// other built-in modes when a mode is small.
+List<_Q> buildQuiz(String mode, List<Map<String, dynamic>> libraryQs, {Random? rnd, int count = 10, List<String> seen = const []}) {
+  final r = rnd ?? Random();
+  final picked = freshFirst(quizCandidates(mode, libraryQs, rnd: r), seen, rnd: r).take(count).toList();
   if (picked.length < count && mode != 'library' && mode != 'mixed') {
-    // Not enough in this mode: top up from the other built-in modes.
-    final seenQ = {for (final q in picked) q.q};
-    final extra = [...vocab(), ...dict(), ...khmer(), ...facts()]..shuffle(r);
-    extra.sort((a, b) => (seen.contains(quizId(a.q)) ? 1 : 0) - (seen.contains(quizId(b.q)) ? 1 : 0));
-    for (final q in extra) {
+    final have = {for (final q in picked) q.q};
+    for (final q in freshFirst(quizCandidates('mixed', const [], rnd: r), seen, rnd: r)) {
       if (picked.length >= count) break;
-      if (seenQ.add(q.q)) picked.add(q);
+      if (have.add(q.q)) picked.add(q);
     }
   }
   return picked;
 }
+
+/// The AI topic used to write new questions or words for a game mode.
+String aiTopicFor(String mode) => switch (mode) {
+      'vocab' => 'en_vocab',
+      'dictionary' || 'khmer' => 'dip_terms',
+      'facts' => 'dip_facts',
+      final m when m.startsWith('gen-') => m.substring(4),
+      _ => 'mixed',
+    };
 
 class QuizGameScreen extends ConsumerStatefulWidget {
   const QuizGameScreen({super.key, required this.mode});
@@ -257,66 +279,149 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
     setState(() => _libQs = libQs);
   }
 
-  bool get _aiLibrary => _lib && _docs.isNotEmpty && ref.read(aiServiceProvider).available;
+  bool get _ai => ref.read(aiServiceProvider).available;
+  bool get _aiLibrary => _lib && _ai && (_docs.isNotEmpty || widget.mode.startsWith('gen-'));
 
   int get _available => _aiLibrary ? 50 : max(quizPoolSize(_lib ? 'library' : widget.mode, _libQs?.length ?? 0), _lib ? 0 : 50);
 
-  /// Fresh "thinking" questions written by AI from random parts of the documents.
-  Future<List<Map<String, dynamic>>> _aiQuestions(int count) async {
+  /// Recently AI-written question texts for a topic (sent as "do not repeat").
+  List<String> _recent(String key) {
+    try {
+      return [for (final x in (jsonDecode(ref.read(appProvider).data.drafts[key] ?? '[]') as List)) '$x'];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  void _remember(String key, List<String> texts) {
+    final all = [..._recent(key), ...texts];
+    ref.read(appProvider.notifier).setDraft(key, jsonEncode(all.length > 200 ? all.sublist(all.length - 200) : all));
+  }
+
+  /// Writes [count] new questions with AI, in batches, never repeating ones
+  /// the learner has seen. With [fromDocs], questions come from library
+  /// documents; otherwise from general knowledge on [topic].
+  Future<List<Map<String, dynamic>>> _aiWrite(int count, {required String topic, bool fromDocs = false}) async {
     final r = Random();
     final out = <Map<String, dynamic>>[];
-    final ctrl = ref.read(appProvider.notifier);
-    List<String> recent = const [];
-    try {
-      recent = [for (final x in (jsonDecode(ctrl.data.drafts['quiz.lib.recent'] ?? '[]') as List)) '$x'];
-    } catch (_) {}
-    while (out.length < count) {
+    final key = fromDocs ? 'quiz.lib.recent' : 'quiz.ai.$topic';
+    final recent = _recent(key);
+    final seen = {...?ref.read(appProvider).data.seen[quizSeenPool]};
+    var tries = 0;
+    while (out.length < count && tries < 4) {
+      tries++;
       final n = min(25, count - out.length);
-      if (mounted) setState(() => _makeMsg = 'Writing questions ${out.length + 1}–${out.length + n} of $count from your library…');
-      final docs = ([..._docs]..shuffle(r)).take(4).map((d) {
-        final lesson = d['lesson'] as Map;
-        final text = '${d['content_text'] ?? ''}';
-        final start = text.length > 3500 ? r.nextInt(text.length - 3500) : 0;
-        return {
-          'title': d['title'],
-          'category': d['category'],
-          'summary': '${lesson['summary'] ?? ''}',
-          'terms': [for (final v in (lesson['vocabulary'] as List? ?? const [])) if (v is Map) '${v['term']}: ${v['meaning'] ?? ''}'],
-          'excerpt': text.substring(start, min(text.length, start + 3500)),
-        };
-      }).toList();
-      final res = await ref.read(aiServiceProvider).run(
-        AiTask.libraryQuiz,
-        {'count': n, 'docs': docs, 'avoid': [...recent.reversed.take(60), for (final q in out) q['q']]},
-        validate: (j) => cleanQuestions(j['questions']).length == n,
-      );
-      final seenText = {...recent.map((x) => x.toLowerCase()), for (final q in out) '${q['q']}'.toLowerCase()};
-      out.addAll(cleanQuestions(res['questions']).where((q) => !seenText.contains('${q['q']}'.toLowerCase())));
+      if (mounted) setState(() => _makeMsg = 'AI is writing new questions ${out.length + 1}–${out.length + n} of $count…');
+      final avoid = [...recent.reversed.take(60), for (final q in out) '${q['q']}'];
+      final Map<String, dynamic> res;
+      if (fromDocs) {
+        final docs = ([..._docs]..shuffle(r)).take(4).map((d) {
+          final lesson = d['lesson'] as Map;
+          final text = '${d['content_text'] ?? ''}';
+          final start = text.length > 3500 ? r.nextInt(text.length - 3500) : 0;
+          return {
+            'title': d['title'],
+            'category': d['category'],
+            'summary': '${lesson['summary'] ?? ''}',
+            'terms': [for (final v in (lesson['vocabulary'] as List? ?? const [])) if (v is Map) '${v['term']}: ${v['meaning'] ?? ''}'],
+            'excerpt': text.substring(start, min(text.length, start + 3500)),
+          };
+        }).toList();
+        res = await ref.read(aiServiceProvider).run(AiTask.libraryQuiz, {'count': n, 'docs': docs, 'avoid': avoid},
+            validate: (j) => cleanQuestions(j['questions']).length == n);
+      } else {
+        res = await ref.read(aiServiceProvider).run(AiTask.generalQuiz, {'count': n, 'topic': topic, 'avoid': avoid},
+            validate: (j) => cleanQuestions(j['questions']).length == n);
+      }
+      final have = {...recent.map((x) => x.toLowerCase()), for (final q in out) '${q['q']}'.toLowerCase()};
+      out.addAll(cleanQuestions(res['questions']).where((q) => !have.contains('${q['q']}'.toLowerCase()) && !seen.contains(quizId('${q['q']}'))));
     }
-    final all = [...recent, for (final q in out) '${q['q']}'];
-    ctrl.setDraft('quiz.lib.recent', jsonEncode(all.length > 150 ? all.sublist(all.length - 150) : all));
+    _remember(key, [for (final q in out) '${q['q']}']);
     return out;
   }
 
   /// Score out of 100.
   int get _score => _qs == null || _qs!.isEmpty ? 0 : (100 * _correct / _qs!.length).round();
 
-  Future<void> _begin() async {
-    var lib = _libQs ?? const <Map<String, dynamic>>[];
-    if (_aiLibrary) {
-      setState(() => _making = true);
+  /// Picks the questions for one round: never-seen questions first, and AI
+  /// writes new ones when a pool has run out (or has no library documents).
+  Future<List<_Q>> _prepare() async {
+    final r = Random();
+    final seenList = ref.read(appProvider).data.seen[quizSeenPool] ?? const <String>[];
+    final seen = seenList.toSet();
+    final ai = ref.read(aiServiceProvider).available;
+    bool unseen(_Q q) => !seen.contains(quizId(q.q));
+    final aiNote = <String>[];
+
+    Future<List<_Q>> write(int n, String topic, String tag, {bool fromDocs = false}) async {
+      if (n <= 0 || !ai) return const [];
       try {
-        lib = await _aiQuestions(_count);
+        return [for (final q in await _aiWrite(n, topic: topic, fromDocs: fromDocs)) _fromMap(q, r, tag)];
       } on AiException catch (e) {
-        if (mounted) showMessage(context, '${e.message} Using saved library questions instead.');
-      } finally {
-        if (mounted) setState(() => _making = false);
+        aiNote.add(e.message);
+        return const [];
       }
-      if (!mounted) return;
     }
+
+    var picked = <_Q>[];
+    if (_lib) {
+      final topic = aiTopicFor(widget.mode);
+      if (_docs.isNotEmpty) {
+        picked = await write(_count, topic, 'Library', fromDocs: true);
+      } else if (widget.mode.startsWith('gen-')) {
+        picked = await write(_count, topic, 'AI-written');
+      }
+      if (picked.length < _count) {
+        final have = {for (final q in picked) q.q};
+        picked.addAll(freshFirst(quizCandidates('library', _libQs ?? const []), seenList).where((q) => have.add(q.q)).take(_count - picked.length));
+      }
+    } else if (widget.mode == 'mixed') {
+      // About a quarter General Knowledge (library questions, else AI), the
+      // rest from Vocabulary, the Dictionary and Diplomacy Knowledge.
+      final cands = quizCandidates('mixed', _libQs ?? const [], rnd: r).where(unseen).toList()..shuffle(r);
+      final genWant = max(1, (_count / 4).round());
+      picked = cands.where((q) => q.tag == 'Library').take(genWant).toList();
+      picked.addAll(await write(genWant - picked.length, 'mixed', 'General Knowledge'));
+      final builtIn = cands.where((q) => q.tag != 'Library').take(_count - picked.length).toList();
+      picked.addAll(builtIn);
+      final short = _count - picked.length;
+      if (short > 0) {
+        final topics = ['en_vocab', 'dip_terms', 'dip_facts', 'mixed'];
+        for (var i = 0; i < topics.length && picked.length < _count; i++) {
+          picked.addAll(await write(min((short / topics.length).ceil(), _count - picked.length), topics[i], 'AI-written'));
+        }
+      }
+      picked.shuffle(r);
+    } else {
+      picked = quizCandidates(widget.mode, const [], rnd: r).where(unseen).toList()..shuffle(r);
+      picked = picked.take(_count).toList();
+      picked.addAll(await write(_count - picked.length, aiTopicFor(widget.mode), 'AI-written'));
+    }
+    // Without AI (or if it failed): least recently seen built-in questions.
+    if (picked.length < _count && !_lib) {
+      final have = {for (final q in picked) q.q};
+      for (final q in buildQuiz(widget.mode, _libQs ?? const [], count: _count * 2, seen: seenList)) {
+        if (picked.length >= _count) break;
+        if (have.add(q.q)) picked.add(q);
+      }
+    }
+    if (aiNote.isNotEmpty && mounted) showMessage(context, '${aiNote.first} Some questions may be ones you have seen before.');
+    return picked.take(_count).toList();
+  }
+
+  Future<void> _begin() async {
+    setState(() => _making = true);
+    List<_Q> qs;
+    try {
+      qs = await _prepare();
+    } finally {
+      if (mounted) setState(() => _making = false);
+    }
+    if (!mounted) return;
+    // Mark the whole round as seen now, so Play again never repeats it.
+    ref.read(appProvider.notifier).markSeen(quizSeenPool, [for (final q in qs) quizId(q.q)], cap: gameSeenCap);
     setState(() {
-      _qs = buildQuiz(_lib ? 'library' : widget.mode, lib,
-          count: min(_count, _lib ? lib.length : _count), seen: {...?ref.read(appProvider).data.seen['quiz.seen']});
+      _qs = qs;
       _started = true;
       _i = 0;
       _correct = 0;
@@ -359,7 +464,6 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
       }
     });
     _timer?.cancel();
-    ref.read(appProvider.notifier).markSeen('quiz.seen', [quizId(q.q)]);
   }
 
   void _next() {
@@ -433,9 +537,11 @@ class _QuizGameScreenState extends ConsumerState<QuizGameScreen> {
           const Text('How many questions?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(
-            _aiLibrary
-                ? 'AI writes new questions that test understanding of your library documents · $_seconds seconds each · score out of 100'
-                : '$_seconds seconds each · score out of 100',
+            _lib && _docs.isNotEmpty
+                ? 'AI writes new questions from the library documents on this topic · $_seconds seconds each · score out of 100'
+                : _aiLibrary
+                    ? 'No library documents on this topic yet, so AI writes the questions. AI can make mistakes: check important facts. · $_seconds seconds each'
+                    : '$_seconds seconds each · score out of 100 · questions you have already seen come back only when the pool runs out${_ai ? ' (then AI writes new ones)' : ''}',
             style: TextStyle(color: mutedText(context), fontSize: 13),
           ),
           const SizedBox(height: 12),
@@ -641,18 +747,78 @@ class _HangmanScreenState extends ConsumerState<HangmanScreen> {
     } else if (!_all) {
       words = builtInWords(widget.source);
     }
+    words.addAll(_savedAiWords());
     final seenAnswers = <String>{};
     words = [for (final w in words) if (seenAnswers.add(w.answer)) w]..shuffle(Random());
     if (!mounted) return;
     setState(() => _words = words);
-    if (words.isNotEmpty) _next();
+    await _next();
   }
 
-  void _next() {
-    final seen = ref.read(appProvider).data.seen[_pool] ?? const [];
-    final (picked, _) = pickFresh(_words!, seen, (w) => w.answer);
+  String get _aiKey => 'hangman.ai.${widget.source}';
+
+  /// Words AI wrote for this category earlier (kept so the seen list works).
+  List<HangWord> _savedAiWords() {
+    try {
+      return [
+        for (final m in (jsonDecode(_ctrl.data.drafts[_aiKey] ?? '[]') as List))
+          if (m is Map)
+            if (cleanAnswer('${m['a']}') case final a?) HangWord(a, '${m['c']}'),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  bool _writing = false;
+
+  /// Asks AI for new words when every word in the pool has been played.
+  Future<void> _topUp() async {
+    if (_writing || !ref.read(aiServiceProvider).available) return;
+    setState(() => _writing = true);
+    try {
+      final known = {for (final w in _words ?? const <HangWord>[]) w.answer};
+      final res = await ref.read(aiServiceProvider).run(AiTask.generalHangman, {
+        'count': 15,
+        'topic': switch (widget.source) { 'vocab' => 'en_vocab', 'dictionary' => 'dip_terms', _ => 'mixed' },
+        'avoid': known.toList().reversed.take(150).toList(),
+      });
+      final fresh = <HangWord>[];
+      for (final h in (res['words'] as List? ?? const [])) {
+        if (h is! Map) continue;
+        if (cleanAnswer('${h['answer']}') case final a?) {
+          final clue = '${h['clue']}'.trim();
+          if (clue.isNotEmpty && !clue.toUpperCase().contains(a) && known.add(a)) fresh.add(HangWord(a, clue));
+        }
+      }
+      if (fresh.isNotEmpty) {
+        final saved = [..._savedAiWords(), ...fresh];
+        final keep = saved.length > 400 ? saved.sublist(saved.length - 400) : saved;
+        _ctrl.setDraft(_aiKey, jsonEncode([for (final w in keep) {'a': w.answer, 'c': w.clue}]));
+        if (mounted) setState(() => _words = [...?_words, ...fresh]);
+      }
+    } on AiException catch (_) {
+      // Keep playing with the words we have (least recently seen first).
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
+  }
+
+  Future<void> _next() async {
+    if (_words == null) return;
+    var seen = ref.read(appProvider).data.seen[_pool] ?? const <String>[];
+    var (picked, exhausted) = pickFresh(_words!, seen, (w) => w.answer);
+    if (exhausted || _words!.isEmpty) {
+      await _topUp();
+      if (!mounted || _words!.isEmpty) return;
+      seen = ref.read(appProvider).data.seen[_pool] ?? const <String>[];
+      (picked, exhausted) = pickFresh(_words!, seen, (w) => w.answer);
+    }
+    if (picked.isEmpty) return;
+    // Mark it seen as soon as it is shown, so it never comes straight back.
+    _ctrl.markSeen(_pool, [picked.first.answer], cap: gameSeenCap);
     setState(() {
-      _w = picked.isEmpty ? _words![Random().nextInt(_words!.length)] : picked[Random().nextInt(min(3, picked.length))];
+      _w = picked.first;
       _guessed.clear();
       _wrong = 0;
       _done = false;
@@ -693,7 +859,6 @@ class _HangmanScreenState extends ConsumerState<HangmanScreen> {
       _streak = won ? _streak + 1 : 0;
       if (won) _solved++;
     });
-    ctrl.markSeen(_pool, [_w!.answer]);
     final d = ctrl.data;
     ctrl.setDraft('game.hangman.last', widget.source);
     for (final k in ['hangman.best', 'hangman.best.${widget.source}']) {
@@ -719,18 +884,24 @@ class _HangmanScreenState extends ConsumerState<HangmanScreen> {
               _pill(Icons.favorite_rounded, '×${_lives - _wrong}', const Color(0xFFFF5A5F)),
             ]),
           ),
-          if (words == null) const Expanded(child: Center(child: CircularProgressIndicator(color: Colors.white))),
-          if (words != null && words.isEmpty)
+          if (words == null || (words.isEmpty && _writing))
+            Expanded(
+              child: Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const CircularProgressIndicator(color: Colors.white),
+                  if (_writing) const Padding(padding: EdgeInsets.only(top: 14), child: Text('AI is writing new words…', style: TextStyle(color: Colors.white70))),
+                ]),
+              ),
+            ),
+          if (words != null && words.isEmpty && !_writing)
             Expanded(
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(28),
                   child: Text(
-                    _library
-                        ? (Backend.signedIn
-                            ? 'No words yet. When the administrator publishes ${widget.source == 'general' ? 'General Knowledge' : 'Others'} documents in Library Resources, their words appear here.'
-                            : 'Sign in to play with words from Library Resources.')
-                        : 'No words available.',
+                    _library && !Backend.signedIn
+                        ? 'Sign in to play with words from Library Resources, or with new words written by AI.'
+                        : 'No words yet. When the administrator publishes documents in Library Resources, their words appear here. AI could not write new words right now: check your connection and try again.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white70, fontSize: 16, height: 1.4),
                   ),

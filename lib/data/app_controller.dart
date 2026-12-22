@@ -284,13 +284,13 @@ class AppController extends Notifier<AppState> {
 
   // ---------------------------------------------------------- content rotation
   /// Remembers that an item from [pool] was shown (keeps the latest 300).
-  void markSeen(String pool, Iterable<String> ids) {
+  void markSeen(String pool, Iterable<String> ids, {int cap = 300}) {
     final list = data.seen.putIfAbsent(pool, () => []);
     for (final id in ids) {
       list.remove(id);
       list.add(id);
     }
-    if (list.length > 300) list.removeRange(0, list.length - 300);
+    if (list.length > cap) list.removeRange(0, list.length - cap);
     _commit({_kSeen});
   }
 

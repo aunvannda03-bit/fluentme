@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/services/ai_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/app_controller.dart';
+import '../../data/content/conference_content.dart';
 import '../../data/content/diplomacy_content.dart';
 import '../../data/content/fluency_content.dart';
 import '../../data/models.dart';
@@ -14,6 +15,7 @@ import '../../data/stats.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/premium.dart';
 import '../home/home_screen.dart';
+import 'conference_screen.dart';
 
 /// Label prefix for every diplomacy activity in the learning log, so the
 /// competency analytics can find them.
@@ -229,6 +231,112 @@ class SimulatorScreen extends ConsumerWidget {
     context.push(voice ? '/voice' : '/fluency/session', extra: cfg);
   }
 
+  /// Multilateral conference: choose a scenario and a seat, then start.
+  Future<void> _startConference(BuildContext context, WidgetRef ref, ConfType type) async {
+    var sc = type.scenarios.first;
+    var me = sc.seats.first;
+    var voice = true;
+    var minutes = 15;
+    var level = 'advanced';
+    final go = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.9,
+          maxChildSize: 0.95,
+          builder: (c, scroll) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
+            Text(type.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(type.description, style: TextStyle(color: mutedText(c), height: 1.4)),
+            const SizedBox(height: 14),
+            const Text('1. Choose the situation', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            for (final x in type.scenarios)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: AppCard(
+                  padding: const EdgeInsets.all(12),
+                  onTap: () => set(() {
+                    sc = x;
+                    me = x.seats.first;
+                  }),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(sc == x ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: AppColors.blue),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(x.title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                        if (sc == x) ...[
+                          const SizedBox(height: 4),
+                          Text(x.setting, style: TextStyle(fontSize: 13, color: mutedText(c), height: 1.35)),
+                          const SizedBox(height: 4),
+                          Text('Objectives: ${x.objectives.join(' · ')}', style: TextStyle(fontSize: 12.5, color: mutedText(c), height: 1.35)),
+                        ],
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            const SizedBox(height: 8),
+            const Text('2. Choose your role', style: TextStyle(fontWeight: FontWeight.w800)),
+            Text('You control this seat. AI plays every other participant, and the ${sc.moderator.name} (AI) chairs the meeting.',
+                style: TextStyle(fontSize: 12.5, color: mutedText(c))),
+            const SizedBox(height: 6),
+            for (final r in sc.seats)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Material(
+                  color: me == r ? AppColors.blue.withValues(alpha: 0.1) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => set(() => me = r),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        CircleAvatar(radius: 14, backgroundColor: me == r ? AppColors.blue : Colors.grey.shade400, child: Text(r.id.toUpperCase(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12))),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(r.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                            if (me == r) Text(r.position, style: TextStyle(fontSize: 12.5, color: mutedText(c), height: 1.35)),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              ChoiceChip(label: const Text('Voice conversation'), selected: voice, onSelected: (_) => set(() => voice = true)),
+              ChoiceChip(label: const Text('Text and voice chat'), selected: !voice, onSelected: (_) => set(() => voice = false)),
+            ]),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final m in const [10, 15, 20, 30]) ChoiceChip(label: Text('$m min'), selected: minutes == m, onSelected: (_) => set(() => minutes = m)),
+            ]),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (v, l) in const [('intermediate', 'Intermediate'), ('advanced', 'Advanced')])
+                ChoiceChip(label: Text(l), selected: level == v, onSelected: (_) => set(() => level = v)),
+            ]),
+            const SizedBox(height: 16),
+            GradientButton(label: 'Open the meeting', icon: Icons.play_arrow_rounded, onPressed: () => Navigator.pop(c, true)),
+            const SizedBox(height: 6),
+            Text('Each AI delegation has its own interests and red lines and will not simply agree with you. Address one participant with the "To:" chips.',
+                style: TextStyle(fontSize: 12, color: mutedText(c))),
+          ]),
+        ),
+      ),
+    );
+    if (go != true || !context.mounted) return;
+    context.push('/diplomacy/conference', extra: ConferenceConfig(type: type, scenario: sc, me: me, voice: voice, minutes: minutes, level: level));
+  }
+
   static Widget _kv(BuildContext c, String k, String v) => Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: Text.rich(TextSpan(children: [
@@ -277,6 +385,35 @@ class SimulatorScreen extends ConsumerWidget {
                   tooltip: 'Edit',
                   onPressed: () => _edit(context, ref, list, i),
                   icon: const Icon(Icons.edit_rounded, color: AppColors.blue),
+                ),
+              ]),
+            ),
+          ),
+        const SizedBox(height: 4),
+        const SectionTitle('Multilateral & crisis simulations'),
+        for (final t in conferenceTypes)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: AppCard(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              onTap: ai.available ? () => _startConference(context, ref, t) : null,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(gradient: Premium.button, borderRadius: BorderRadius.circular(14)),
+                  child: Icon(t.icon, color: Colors.white),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(t.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text(t.description, style: TextStyle(fontSize: 14, color: mutedText(context), height: 1.4)),
+                    const SizedBox(height: 6),
+                    Text('Situations: ${t.scenarios.map((s) => s.title.split(':').first).join(' · ')}', style: const TextStyle(fontSize: 13, height: 1.35)),
+                    Text('You: choose your seat · AI: ${t.scenarios.first.roles.length - 1} other participants + moderator', style: const TextStyle(fontSize: 13, height: 1.35)),
+                  ]),
                 ),
               ]),
             ),

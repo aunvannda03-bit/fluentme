@@ -14,6 +14,8 @@ import 'package:fluentme/core/services/voice_services.dart';
 import 'package:fluentme/data/content/grammar_test.dart';
 import 'package:fluentme/features/games/games_screens.dart';
 import 'package:fluentme/features/games/learn_play.dart';
+import 'package:fluentme/data/content/conference_content.dart';
+import 'package:fluentme/features/diplomacy/conference_screen.dart' show conferenceVoices;
 import 'package:fluentme/features/library/library_screens.dart' show generalTopics, librarySubs;
 import 'package:fluentme/features/ielts/ielts_exam_screen.dart';
 import 'package:fluentme/data/content/fluency_content.dart';
@@ -342,6 +344,42 @@ void main() {
     test('stars', () {
       expect([0, 50, 75, 90].map(quizStars), [0, 1, 2, 3]);
       expect([0, 3, 7, 12].map(hangmanStars), [0, 1, 2, 3]);
+    });
+  });
+
+  group('Conference simulator', () {
+    test('four new types, each with scenarios, a moderator and distinct seats', () {
+      expect([for (final t in conferenceTypes) t.title], ['Multilateral Negotiation', 'International Dispute Resolution', 'Peace Negotiation & Mediation', 'Diplomatic Crisis Simulation']);
+      for (final t in conferenceTypes) {
+        expect(t.scenarios, isNotEmpty);
+        for (final sc in t.scenarios) {
+          expect(sc.roles.where((r) => r.moderator), hasLength(1), reason: sc.title);
+          expect(sc.seats.length, greaterThanOrEqualTo(4), reason: sc.title);
+          expect({for (final r in sc.roles) r.id}, hasLength(sc.roles.length), reason: sc.title);
+          expect(sc.objectives, isNotEmpty);
+          final voices = conferenceVoices(sc);
+          expect(voices.keys.toSet(), {for (final r in sc.roles) r.id});
+        }
+      }
+    });
+    test('existing bilateral scenarios are unchanged', () {
+      expect(simScenarios.map((s) => s.title), contains('Crisis discussion'));
+      expect(simScenarios, hasLength(7));
+    });
+  });
+  group('No repeats', () {
+    test('fresh questions come before seen ones, oldest seen next', () {
+      final all = quizCandidates('facts', const []);
+      final seen = [for (final q in all.take(all.length - 3)) quizId(q.q)];
+      final order = freshFirst(all, seen);
+      final firstThree = {for (final q in order.take(3)) quizId(q.q)};
+      expect(firstThree.intersection(seen.toSet()), isEmpty);
+      expect(quizId(order[3].q), seen.first);
+    });
+    test('AI topics', () {
+      expect(aiTopicFor('vocab'), 'en_vocab');
+      expect(aiTopicFor('gen-asean'), 'asean');
+      expect(aiTopicFor('mixed'), 'mixed');
     });
   });
 }

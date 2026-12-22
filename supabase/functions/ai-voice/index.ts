@@ -10,6 +10,8 @@ import { ConfigError, corsHeaders, errorResponse, json } from "../_shared/http.t
 
 const DAILY_LIMIT = Number(Deno.env.get("AI_DAILY_LIMIT") ?? "80");
 const VOICES: Record<string, string> = { female: "Kore", male: "Charon" };
+// Extra prebuilt voices for multi-speaker scenes (e.g. conference simulations).
+const NAMED = ["Kore", "Charon", "Puck", "Aoede", "Fenrir", "Leda", "Orus", "Zephyr"];
 let working: string | null = null;
 
 Deno.serve(async (req) => {
@@ -25,7 +27,7 @@ Deno.serve(async (req) => {
       const body = await req.json();
       first = body?.first !== false;
       text = typeof body?.text === "string" ? body.text.trim().slice(0, 1200) : "";
-      voice = body?.voice === "male" ? "male" : "female";
+      voice = NAMED.includes(body?.voice) ? body.voice : body?.voice === "male" ? "male" : "female";
     } catch {
       return errorResponse("bad_request", "Invalid JSON.", 400);
     }
@@ -43,7 +45,7 @@ Deno.serve(async (req) => {
       contents: [{ parts: [{ text }] }],
       generationConfig: {
         responseModalities: ["AUDIO"],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] } } },
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] ?? voice } } },
       },
     };
     const models = working ? [working] : await ttsModelCandidates();

@@ -59,12 +59,12 @@ class NaturalVoice {
     return parts;
   }
 
-  Future<String?> _fetch(String part, bool male, bool first) async {
-    final key = 'v4${male ? 'm' : 'f'}${part.hashCode}';
+  Future<String?> _fetch(String part, bool male, bool first, String? voice) async {
+    final key = 'v4${voice ?? (male ? 'm' : 'f')}${part.hashCode}';
     final cached = _cache[key];
     if (cached != null) return cached;
     final res = await Supabase.instance.client.functions
-        .invoke('ai-voice', body: {'text': part, 'voice': male ? 'male' : 'female', 'first': first})
+        .invoke('ai-voice', body: {'text': part, 'voice': voice ?? (male ? 'male' : 'female'), 'first': first})
         .timeout(const Duration(seconds: 25));
     final data = res.data;
     if (data is! Map || data['audio'] is! String) {
@@ -79,7 +79,8 @@ class NaturalVoice {
     return f.path;
   }
 
-  Future<bool> speak(String text, {required bool male, double speed = 1.0}) async {
+  /// [voice] picks a named voice (e.g. "Puck") for scenes with several speakers.
+  Future<bool> speak(String text, {required bool male, double speed = 1.0, String? voice}) async {
     final t = text.trim();
     if (t.isEmpty) return true;
     if (!Backend.signedIn) {
@@ -95,7 +96,7 @@ class NaturalVoice {
     final stopped = _stopped = Completer<void>();
     final parts = splitForSpeech(t);
     // Ask for every part at once; play each as soon as it is ready.
-    final pending = [for (final (i, p) in parts.indexed) _fetch(p, male, i == 0)];
+    final pending = [for (final (i, p) in parts.indexed) _fetch(p, male, i == 0, voice)];
     for (final f in pending) {
       f.ignore();
     }
