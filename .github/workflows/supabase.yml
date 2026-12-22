@@ -1,4 +1,5 @@
 name: Deploy Supabase backend
+# Deploys migrations and Edge Functions when supabase/ changes.
 
 on:
   push:
