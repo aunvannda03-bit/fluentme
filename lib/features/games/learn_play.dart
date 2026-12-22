@@ -85,15 +85,14 @@ class _SparkleState extends State<_Sparkle> with SingleTickerProviderStateMixin 
 
 /// Moves its child slowly up and down.
 class _Float extends StatefulWidget {
-  const _Float({required this.child, this.delay = 0});
+  const _Float({required this.child});
   final Widget child;
-  final int delay;
   @override
   State<_Float> createState() => _FloatState();
 }
 
 class _FloatState extends State<_Float> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200), value: widget.delay / 10)..repeat(reverse: true);
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200))..repeat(reverse: true);
   @override
   void dispose() {
     _c.dispose();
