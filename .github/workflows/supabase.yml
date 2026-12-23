@@ -120,6 +120,19 @@ jobs:
               st=$(echo "$r" | tail -1)
               size=$(echo "$r" | head -n -1 | jq -r '.candidates[0].content.parts[0].inlineData.data // "" | length')
               echo "TTS $m -> HTTP $st, audio base64 length $size, $(echo "$(date +%s.%N) - $t0" | bc) s"
+              # Audio check: format, loudness, clipping and clicks (crackle).
+              echo "$r" | head -n -1 | python3 -c '
+import sys, json, base64, array
+j = json.load(sys.stdin)
+p = (j.get("candidates") or [{}])[0].get("content", {}).get("parts", [{}])[0].get("inlineData") or {}
+if not p: sys.exit()
+raw = base64.b64decode(p["data"]); a = array.array("h"); a.frombytes(raw[: len(raw) // 2 * 2])
+peak = max(abs(x) for x in a) or 1
+clip = sum(1 for x in a if abs(x) >= 32000)
+jumps = sum(1 for i in range(1, len(a)) if abs(a[i] - a[i - 1]) > 12000)
+sw = array.array("h", a); sw.byteswap(); jsw = sum(1 for i in range(1, len(sw)) if abs(sw[i] - sw[i - 1]) > 12000)
+print(f"   mime={p.get(\"mimeType\")} samples={len(a)} peak={peak} clipped={clip} clicks={jumps} (byteswapped clicks={jsw})")
+' || true
               [ "$st" = "200" ] || echo "$r" | head -n -1 | jq -r '.error.message // empty' | head -c 300
               echo
             done

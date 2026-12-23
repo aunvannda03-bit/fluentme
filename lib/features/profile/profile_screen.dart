@@ -38,7 +38,7 @@ Future<void> _setNotify(BuildContext context, WidgetRef ref, String key, bool on
   if (on && context.mounted) showMessage(context, key == 'notify.hourly' ? 'You will get a new word every hour.' : 'Daily reminder is on.');
 }
 
-const _styleLabels = {'fast': 'Fast: quickest replies (for conversation)', 'smooth': 'Smooth: cleanest sound, slower'};
+const _styleLabels = {'smooth': 'Smooth: clean sound (recommended)', 'fast': 'Fast: quickest, may crackle'};
 const _accentLabels = {'en-GB': 'British English', 'en-US': 'American English'};
 
 class ProfileScreen extends ConsumerWidget {
@@ -259,7 +259,7 @@ class ProfileScreen extends ConsumerWidget {
               onTap: () async {
                 final v = await choose('Natural voice style', _styleLabels, voiceStyle(d));
                 if (v == null) return;
-                ctrl.setDraft('voice.style', v == 'fast' ? null : v);
+                ctrl.setDraft('voice.style', v == 'fast' ? 'fast' : null);
                 ref.read(naturalVoiceProvider).fast = v == 'fast';
                 const sample = 'Hello! This is how quickly I can answer you now.';
                 final ok = await ref.read(naturalVoiceProvider).speak(sample, male: voiceMode(d) == 'male', speed: p.speechRate);

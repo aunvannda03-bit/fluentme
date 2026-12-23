@@ -20,8 +20,8 @@ final ttsProvider = Provider<TtsService>((ref) {
 });
 final speechProvider = Provider<SpeechService>((ref) => SpeechService());
 
-/// "fast" (default) or "smooth": which speech models the natural voice uses.
-String voiceStyle(AppData d) => d.drafts['voice.style'] == 'smooth' ? 'smooth' : 'fast';
+/// "smooth" (default) or "fast": which speech models the natural voice uses.
+String voiceStyle(AppData d) => d.drafts['voice.style'] == 'fast' ? 'fast' : 'smooth';
 
 final naturalVoiceProvider = Provider<NaturalVoice>((ref) {
   final v = NaturalVoice();
@@ -69,7 +69,7 @@ class NaturalVoice {
   }
 
   /// Quickest speech model (for live conversation) or the smoothest sound.
-  bool fast = true;
+  bool fast = false;
 
   Future<String?> _fetch(String part, bool male, bool first, String? voice) async {
     final key = 'v5${fast ? 'x' : 's'}${voice ?? (male ? 'm' : 'f')}${part.hashCode}';
