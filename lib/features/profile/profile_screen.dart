@@ -9,6 +9,7 @@ import '../../core/services/account.dart';
 import '../../core/services/backend.dart';
 import '../../core/services/voice_services.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/services/notifications.dart';
 import '../../data/app_controller.dart';
 import '../../data/models.dart';
 import '../../data/stats.dart';
@@ -20,6 +21,24 @@ const _displayLabels = {'full': 'Characters + pinyin + English', 'py': 'Characte
 const _themeLabels = {'system': 'Automatic', 'light': 'Light', 'dark': 'Dark'};
 final _rateLabels = <double, String>{0.7: 'Very slow', 0.8: 'Slower', 1.0: 'Normal', 1.2: 'Faster'};
 const _voiceLabels = {'female': 'Natural AI voice · female', 'male': 'Natural AI voice · male', 'device': 'Phone voice'};
+String _hh(int h) => '${h.toString().padLeft(2, '0')}:00';
+String _hm(int h, int m) => '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+
+/// Turns a notification on (asking Android's permission first) or off.
+Future<void> _setNotify(BuildContext context, WidgetRef ref, String key, bool on) async {
+  final ctrl = ref.read(appProvider.notifier);
+  if (on) {
+    final ok = await ref.read(notifierProvider).requestPermission();
+    if (!ok) {
+      if (context.mounted) showMessage(context, 'Notifications are blocked. Allow them for FluentMe in Android Settings → Apps → FluentMe → Notifications.');
+      return;
+    }
+  }
+  ctrl.setDraft(key, on ? '1' : null);
+  if (on && context.mounted) showMessage(context, key == 'notify.hourly' ? 'You will get a new word every hour.' : 'Daily reminder is on.');
+}
+
+const _styleLabels = {'fast': 'Fast: quickest replies (for conversation)', 'smooth': 'Smooth: cleanest sound, slower'};
 const _accentLabels = {'en-GB': 'British English', 'en-US': 'American English'};
 
 class ProfileScreen extends ConsumerWidget {
@@ -29,6 +48,7 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final d = ref.watch(appProvider).data;
     final p = d.profile;
+    final ns = NotifySettings.of(d);
     final ctrl = ref.read(appProvider.notifier);
     final st = Stats(d);
     final user = ref.watch(authUserProvider).value;
@@ -230,6 +250,22 @@ class ProfileScreen extends ConsumerWidget {
               }
             },
           ),
+          if (voiceMode(d) != 'device')
+            _Tile(
+              icon: Icons.bolt_rounded,
+              color: AppColors.amber,
+              title: 'Natural voice style',
+              value: _styleLabels[voiceStyle(d)],
+              onTap: () async {
+                final v = await choose('Natural voice style', _styleLabels, voiceStyle(d));
+                if (v == null) return;
+                ctrl.setDraft('voice.style', v == 'fast' ? null : v);
+                ref.read(naturalVoiceProvider).fast = v == 'fast';
+                const sample = 'Hello! This is how quickly I can answer you now.';
+                final ok = await ref.read(naturalVoiceProvider).speak(sample, male: voiceMode(d) == 'male', speed: p.speechRate);
+                if (!ok && context.mounted) await alertVoiceProblem(context, ref, always: true);
+              },
+            ),
           _Tile(
             icon: Icons.speed_rounded,
             color: AppColors.writing,
@@ -255,6 +291,45 @@ class ProfileScreen extends ConsumerWidget {
               final v = await choose('Theme', _themeLabels, p.darkMode);
               if (v != null) ctrl.updateProfile((x) => x.darkMode = v);
             },
+          ),
+        ]),
+
+        // ------------------------------------------------------ notifications
+        _Section('Notifications', [
+          _Tile(
+            icon: Icons.notifications_active_rounded,
+            color: AppColors.english,
+            title: 'Word of the hour',
+            subtitle: ns.hourly ? 'A new word with its meaning every hour, ${_hh(ns.from)}–${_hh(ns.to)}' : 'Get a new word with its meaning every hour',
+            trailing: Switch(value: ns.hourly, onChanged: (v) => _setNotify(context, ref, 'notify.hourly', v)),
+          ),
+          if (ns.hourly)
+            _Tile(
+              icon: Icons.bedtime_rounded,
+              color: AppColors.writing,
+              title: 'Waking hours',
+              value: '${_hh(ns.from)}–${_hh(ns.to)}',
+              onTap: () async {
+                final from = await choose('First word at', {for (var h = 5; h <= 12; h++) h: _hh(h)}, ns.from);
+                if (from == null || !context.mounted) return;
+                final to = await choose('Last word at', {for (var h = 17; h <= 23; h++) h: _hh(h)}, ns.to);
+                if (to == null) return;
+                ctrl.setDraft('notify.from', '$from');
+                ctrl.setDraft('notify.to', '$to');
+              },
+            ),
+          _Tile(
+            icon: Icons.alarm_rounded,
+            color: AppColors.amber,
+            title: 'Daily study reminder',
+            subtitle: ns.daily ? 'Every day at ${_hm(ns.dailyHour, ns.dailyMinute)} · tap to change the time' : 'A reminder to reach your daily goal',
+            onTap: ns.daily
+                ? () async {
+                    final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: ns.dailyHour, minute: ns.dailyMinute));
+                    if (t != null) ctrl.setDraft('notify.time', _hm(t.hour, t.minute));
+                  }
+                : null,
+            trailing: Switch(value: ns.daily, onChanged: (v) => _setNotify(context, ref, 'notify.daily', v)),
           ),
         ]),
 

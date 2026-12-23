@@ -35,28 +35,31 @@ export async function generate(model: string, body: unknown, timeoutMs = 120_000
 
 let ttsModels: string[] | null = null;
 
-/// Text-to-speech models available to this key, newest names first.
-export async function ttsModelCandidates(): Promise<string[]> {
-  if (ttsModels) return ttsModels;
-  // Pinned by a secret if set; otherwise the long-established 2.5 Flash TTS,
-  // which gives the cleanest audio (newer models added crackle in testing).
+// Fastest first (measured for a short sentence): 3.8 Flash Lite 1.6 s,
+// 3.8 Flash 2.1 s, 3.1 Flash 2.5 s, 2.5 Flash 2.5-5 s, 2.5 Pro 3-10 s.
+const FAST_ORDER = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
+
+/// Text-to-speech models available to this key. "fast" puts the quickest
+/// first (for live conversation); otherwise the cleanest-sounding first.
+export async function ttsModelCandidates(fast = false): Promise<string[]> {
   const pinned = Deno.env.get("AI_TTS_MODEL");
   // 3.1 Flash TTS is second: much faster when 2.5 is slow (tested 2.5 s vs 5 s).
-  const fallback = [...(pinned ? [pinned] : []), "gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-pro-preview-tts"];
-  try {
-    const res = await fetch(`${ROOT}/models?pageSize=200`, { headers: { "x-goog-api-key": geminiKey() }, signal: AbortSignal.timeout(10_000) });
-    if (res.ok) {
-      const j = await res.json() as { models?: { name?: string }[] };
-      const found = (j.models ?? []).map((m) => (m.name ?? "").replace(/^models\//, "")).filter((n) => n.includes("tts"));
-      // Clean, natural audio first: "flash" (not lite), stable before preview,
-      // newest version first; "lite" models are kept as a fallback.
-      const rank = (n: string) => (n.includes("flash") ? 2 : 0) - (n.includes("lite") ? 1.5 : 0) - (n.includes("preview") ? 0.5 : 0);
-      found.sort((a, b) => rank(b) - rank(a) || b.localeCompare(a));
-      ttsModels = [...new Set([...fallback.filter((m) => found.includes(m)), ...found, ...fallback])];
-      return ttsModels;
-    }
-  } catch { /* use fallback */ }
-  return fallback;
+  const smooth = [...(pinned ? [pinned] : []), "gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-pro-preview-tts"];
+  if (!ttsModels) {
+    try {
+      const res = await fetch(`${ROOT}/models?pageSize=200`, { headers: { "x-goog-api-key": geminiKey() }, signal: AbortSignal.timeout(10_000) });
+      if (res.ok) {
+        const j = await res.json() as { models?: { name?: string }[] };
+        ttsModels = (j.models ?? []).map((m) => (m.name ?? "").replace(/^models\//, "")).filter((n) => n.includes("tts"));
+      }
+    } catch { /* use the lists below */ }
+  }
+  const found = ttsModels ?? [];
+  const order = fast ? FAST_ORDER : smooth;
+  const rank = (n: string) => (n.includes("flash") ? 2 : 0) - (n.includes("lite") ? 1.5 : 0) - (n.includes("preview") ? 0.5 : 0);
+  const rest = [...found].sort((a, b) => rank(b) - rank(a) || b.localeCompare(a));
+  const known = found.length ? order.filter((m) => found.includes(m)) : order;
+  return [...new Set([...known, ...rest, ...smooth])];
 }
 
 export function textModel(): string {

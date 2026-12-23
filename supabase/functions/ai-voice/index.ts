@@ -12,7 +12,8 @@ const DAILY_LIMIT = Number(Deno.env.get("AI_DAILY_LIMIT") ?? "80");
 const VOICES: Record<string, string> = { female: "Kore", male: "Charon" };
 // Extra prebuilt voices for multi-speaker scenes (e.g. conference simulations).
 const NAMED = ["Kore", "Charon", "Puck", "Aoede", "Fenrir", "Leda", "Orus", "Zephyr"];
-let working: string | null = null;
+// The model that worked last, per mode ("fast" or "smooth").
+const working: Record<string, string | null> = { fast: null, smooth: null };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -23,9 +24,11 @@ Deno.serve(async (req) => {
     let text = "";
     let voice = "female";
     let first = true;
+    let fast = false;
     try {
       const body = await req.json();
       first = body?.first !== false;
+      fast = body?.fast === true;
       text = typeof body?.text === "string" ? body.text.trim().slice(0, 1200) : "";
       voice = NAMED.includes(body?.voice) ? body.voice : body?.voice === "male" ? "male" : "female";
     } catch {
@@ -33,11 +36,15 @@ Deno.serve(async (req) => {
     }
     if (!text) return errorResponse("bad_request", "Nothing to say.", 400);
 
-    if (first) {
-      const { data: allowed, error: quotaError } = await adminClient().rpc("consume_ai_quota", { p_user: auth.user.id, p_limit: DAILY_LIMIT });
-      if (quotaError) throw quotaError;
-      if (allowed !== true) return errorResponse("quota_exceeded", "You've reached today's AI limit.", 429);
-    }
+    // The daily-limit check runs alongside the speech request to save time.
+    const quota: Promise<boolean> = first
+      ? Promise.resolve(adminClient().rpc("consume_ai_quota", { p_user: auth.user.id, p_limit: DAILY_LIMIT })).then(({ data, error }) => {
+        if (error) throw error;
+        return data === true;
+      })
+      : Promise.resolve(true);
+    quota.catch(() => {});
+    const mode = fast ? "fast" : "smooth";
 
     const body = {
       // Only the words to speak: a style instruction here gets read aloud by
@@ -49,8 +56,9 @@ Deno.serve(async (req) => {
       },
     };
     // The model that worked last time first, then the others.
-    const all = await ttsModelCandidates();
-    const models = working ? [working, ...all.filter((m) => m !== working)] : all;
+    const all = await ttsModelCandidates(fast);
+    const w = working[mode];
+    const models = w ? [w, ...all.filter((m) => m !== w)] : all;
     const tried: string[] = [];
     const started = Date.now();
     for (const model of models.slice(0, 4)) {
@@ -65,12 +73,13 @@ Deno.serve(async (req) => {
           tried.push(`${model}: no audio`);
           continue;
         }
-        working = model;
+        working[mode] = model;
+        if (!(await quota)) return errorResponse("quota_exceeded", "You've reached today's AI limit.", 429);
         const pcm = Uint8Array.from(atob(data.data), (c) => c.charCodeAt(0));
         const rate = Number(/rate=(\d+)/.exec(data.mimeType ?? "")?.[1] ?? "24000");
         return json({ audio: toBase64(pcmToWav(trimPcm(pcm, rate), rate)), mime: "audio/wav" });
       } catch (e) {
-        if (working === model) working = null;
+        if (working[mode] === model) working[mode] = null;
         if (e instanceof GeminiError) {
           tried.push(`${model}: HTTP ${e.status}`);
           if (e.status === 429) {

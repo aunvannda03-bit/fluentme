@@ -15,6 +15,7 @@ import 'package:fluentme/core/services/voice_services.dart';
 import 'package:fluentme/data/content/grammar_test.dart';
 import 'package:fluentme/features/games/games_screens.dart';
 import 'package:fluentme/features/games/learn_play.dart';
+import 'package:fluentme/data/word_hour.dart';
 import 'package:fluentme/data/content/conference_content.dart';
 import 'package:fluentme/features/diplomacy/conference_screen.dart' show conferenceVoices;
 import 'package:fluentme/features/diplomacy/conference_editor.dart' show conferenceList;
@@ -412,5 +413,24 @@ void main() {
   test('library type tags are removed from question text', () {
     expect(stripTypeTag("According to 'ASEAN (general)', what is the aim?"), "According to 'ASEAN', what is the aim?");
     expect(stripTypeTag('Under the Vienna Convention (1961), …'), 'Under the Vienna Convention (1961), …');
+  });
+
+  group('Word of the hour', () {
+    test('each hour of a day brings a different word', () {
+      final day = [for (var h = 0; h < 24; h++) wordForHour(DateTime(2026, 12, 24, h)).word];
+      expect(day.toSet(), hasLength(24));
+      expect(wordForHour(DateTime(2026, 12, 24, 9, 5)).word, wordForHour(DateTime(2026, 12, 24, 9, 55)).word);
+    });
+    test("today's words run from the first hour to now, newest first", () {
+      final list = wordsToday(DateTime(2026, 12, 24, 10, 30), fromHour: 7);
+      expect(list.map((e) => e.$1.hour), [10, 9, 8, 7]);
+      expect(hourWords.every((w) => w.word.isNotEmpty && w.meaning.isNotEmpty), isTrue);
+    });
+    test('a long first sentence is cut at a comma for a faster start', () {
+      const t = 'Well, thinking about what you said earlier, I really believe the plan could work if we start small and keep going. Good luck.';
+      final parts = NaturalVoice.splitForSpeech(t);
+      expect(parts.first.length, lessThan(70));
+      expect(parts.join(' '), t);
+    });
   });
 }

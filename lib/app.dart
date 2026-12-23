@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/routing/app_router.dart';
 import 'core/services/account.dart';
+import 'core/services/notifications.dart';
+import 'core/services/voice_services.dart';
 import 'core/theme/app_theme.dart';
 import 'data/app_controller.dart';
 import 'shared/widgets/intro_animation.dart';
@@ -19,6 +21,8 @@ class FluentMeApp extends ConsumerWidget {
     final mode = ref.watch(appProvider.select((s) => s.data.profile.darkMode));
     ref.watch(summarySyncProvider);
     ref.watch(backupSyncProvider);
+    ref.watch(notifySyncProvider);
+    ref.read(naturalVoiceProvider).fast = ref.watch(appProvider.select((s) => voiceStyle(s.data) == 'fast'));
 
     // Smooth sign-in: when a learner signs in (password or Google), adopt
     // their name, skip onboarding if needed and go straight to Home.

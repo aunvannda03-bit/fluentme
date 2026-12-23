@@ -20,6 +20,9 @@ final ttsProvider = Provider<TtsService>((ref) {
 });
 final speechProvider = Provider<SpeechService>((ref) => SpeechService());
 
+/// "fast" (default) or "smooth": which speech models the natural voice uses.
+String voiceStyle(AppData d) => d.drafts['voice.style'] == 'smooth' ? 'smooth' : 'fast';
+
 final naturalVoiceProvider = Provider<NaturalVoice>((ref) {
   final v = NaturalVoice();
   ref.onDispose(v.dispose);
@@ -46,9 +49,12 @@ class NaturalVoice {
   /// Splits text into short parts: the first is one sentence so playback
   /// starts quickly; later parts are up to ~220 characters.
   static List<String> splitForSpeech(String text) {
+    // A long first sentence is cut at a comma so the first sound comes sooner.
     final sentences = RegExp(r'[^.!?…]+[.!?…]+["”’)]*\s*|[^.!?…]+$').allMatches(text).map((m) => m.group(0)!.trim()).where((x) => x.isNotEmpty).toList();
     if (sentences.isEmpty) return [text];
-    final parts = <String>[sentences.first];
+    final head = sentences.first;
+    final cut = head.length > 90 ? head.indexOf(RegExp(r'[,;:—] '), 25) : -1;
+    final parts = cut > 0 && cut < head.length - 20 ? [head.substring(0, cut + 1), head.substring(cut + 2)] : <String>[head];
     var cur = '';
     for (final x in sentences.skip(1)) {
       if (cur.isNotEmpty && cur.length + x.length > 220) {
@@ -62,12 +68,15 @@ class NaturalVoice {
     return parts;
   }
 
+  /// Quickest speech model (for live conversation) or the smoothest sound.
+  bool fast = true;
+
   Future<String?> _fetch(String part, bool male, bool first, String? voice) async {
-    final key = 'v4${voice ?? (male ? 'm' : 'f')}${part.hashCode}';
+    final key = 'v5${fast ? 'x' : 's'}${voice ?? (male ? 'm' : 'f')}${part.hashCode}';
     final cached = _cache[key];
     if (cached != null) return cached;
     final res = await Supabase.instance.client.functions
-        .invoke('ai-voice', body: {'text': part, 'voice': voice ?? (male ? 'male' : 'female'), 'first': first})
+        .invoke('ai-voice', body: {'text': part, 'voice': voice ?? (male ? 'male' : 'female'), 'first': first, 'fast': fast})
         .timeout(const Duration(seconds: 40));
     final data = res.data;
     if (data is! Map || data['audio'] is! String) {

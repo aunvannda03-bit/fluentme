@@ -1,13 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/dates.dart';
+import '../../core/services/notifications.dart';
 import '../../data/app_controller.dart';
 import '../../data/content/chinese_content.dart';
-import '../../data/content/english_content.dart';
 import '../../data/models.dart';
+import '../../data/word_hour.dart';
 import '../../data/stats.dart';
 import '../../shared/widgets/art.dart';
 import '../../shared/widgets/common.dart';
@@ -51,9 +54,9 @@ class HomeScreen extends ConsumerWidget {
     final done = st.doneToday();
     final mins = st.minutesToday();
     final next = plan.where((e) => !done.contains(e.$1.key)).firstOrNull;
-    final dayIndex = now.difference(DateTime(2024)).inDays;
-    final ew = englishWords[dayIndex % englishWords.length];
-    final zw = chineseWords[dayIndex % chineseWords.length];
+    final hourIndex = now.difference(DateTime(2024)).inHours;
+    final zw = chineseWords[hourIndex % chineseWords.length];
+    ref.read(notifierProvider).reschedule(d);
     final days = [for (var i = 6; i >= 0; i--) now.subtract(Duration(days: i))];
 
     final user = ref.watch(authUserProvider).value;
@@ -230,12 +233,10 @@ class HomeScreen extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Column(children: [for (final (item, m) in plan) _PlanRow(item, m, done.contains(item.key))]),
               ),
-              const SectionTitle("Today's vocabulary"),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: _WordOfDay(word: ew.word, sub: ew.meaning, lang: Lang.en)),
-                const SizedBox(width: 12),
-                Expanded(child: _WordOfDay(word: zw.word, sub: '${zw.pinyin} · ${zw.meaning}', lang: Lang.zh)),
-              ]),
+              const SectionTitle('Word of the hour'),
+              const _WordOfHour(),
+              const SizedBox(height: 12),
+              _WordOfDay(word: zw.word, sub: '${zw.pinyin} · ${zw.meaning}', lang: Lang.zh),
               SectionTitle('Weekly summary', trailing: '${st.lastDays(7).fold(0, (a, b) => a + b)} min this week'),
               AppCard(
                 child: WeekBars(values: st.lastDays(7), labels: [for (final d in days) weekdayShort(d).substring(0, 2)], goal: p.dailyGoal),
@@ -255,7 +256,7 @@ class HomeScreen extends ConsumerWidget {
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
           const Text('Upcoming activities', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text('Reminders are not available in this version, so check back here each day.', style: TextStyle(color: mutedText(context))),
+          Text('Turn on a daily study reminder in Profile → Notifications.', style: TextStyle(color: mutedText(context))),
           const SizedBox(height: 8),
           for (final (item, m) in plan.where((e) => !done.contains(e.$1.key)))
             ListTile(
@@ -409,6 +410,119 @@ class _PlanRow extends StatelessWidget {
         subtitle: Text(item.subtitle, style: TextStyle(fontSize: 12.5, color: mutedText(context))),
         trailing: Text('$minutes min', style: TextStyle(color: mutedText(context))),
       );
+}
+
+/// A new English word every hour, with its full meaning; refreshes on the hour.
+class _WordOfHour extends ConsumerStatefulWidget {
+  const _WordOfHour();
+  @override
+  ConsumerState<_WordOfHour> createState() => _WordOfHourState();
+}
+
+class _WordOfHourState extends ConsumerState<_WordOfHour> {
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _arm();
+  }
+
+  void _arm() {
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day, now.hour + 1);
+    _t = Timer(next.difference(now) + const Duration(seconds: 1), () {
+      if (!mounted) return;
+      setState(() {});
+      _arm();
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final w = wordForHour(now);
+    final s = NotifySettings.of(ref.watch(appProvider).data);
+    final mins = 60 - now.minute;
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text('${w.tag} · next word in $mins min',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.english)),
+          ),
+          TextButton(onPressed: () => _today(context, s.from), child: const Text("Today's words")),
+        ]),
+        Row(children: [
+          Expanded(
+            child: Text.rich(TextSpan(children: [
+              TextSpan(text: w.word, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+              if (w.pos.isNotEmpty) TextSpan(text: '  ${w.pos}', style: TextStyle(fontSize: 13, color: mutedText(context), fontStyle: FontStyle.italic)),
+            ])),
+          ),
+          SpeakButton(w.word, Lang.en, size: 38),
+        ]),
+        const SizedBox(height: 4),
+        Text(w.meaning, style: const TextStyle(fontSize: 15, height: 1.4)),
+        if (w.example.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text('“${w.example}”', style: TextStyle(fontSize: 14, height: 1.4, color: mutedText(context), fontStyle: FontStyle.italic)),
+        ],
+        if (w.km.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(w.km, style: const TextStyle(fontSize: 14, color: AppColors.chinese)),
+        ],
+        if (!s.hourly) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => context.push('/profile'),
+            icon: const Icon(Icons.notifications_active_rounded, size: 18),
+            label: const Text('Get each new word as a notification'),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  void _today(BuildContext context, int from) {
+    final list = wordsToday(DateTime.now(), fromHour: from);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.8,
+        builder: (c, scroll) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+          Text("Today's words (${list.length})", style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          for (final (t, w) in list)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Text('${t.hour.toString().padLeft(2, '0')}:00', style: TextStyle(color: mutedText(c), fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(w.word, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                    SpeakButton(w.word, Lang.en, size: 34),
+                  ]),
+                  Text(w.meaning, style: const TextStyle(height: 1.4)),
+                  if (w.example.isNotEmpty) Text('“${w.example}”', style: TextStyle(color: mutedText(c), fontStyle: FontStyle.italic, height: 1.4)),
+                  if (w.km.isNotEmpty) Text(w.km, style: const TextStyle(color: AppColors.chinese)),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
 }
 
 class _WordOfDay extends StatelessWidget {
