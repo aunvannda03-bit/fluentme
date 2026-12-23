@@ -184,7 +184,10 @@ class _ConferenceScreenState extends ConsumerState<ConferenceScreen> {
     final d = _ctrl.data;
     final role = _role(t.speaker);
     try {
-      if (voiceMode(d) != 'device' && await _natural.speak(t.text, male: !role.female, voice: _voices[t.speaker], speed: d.profile.speechRate)) return;
+      if (voiceMode(d) != 'device') {
+        if (await _natural.speak(t.text, male: !role.female, voice: _voices[t.speaker], speed: d.profile.speechRate)) return;
+        if (mounted && _natural.lastError != null) unawaited(alertVoiceProblem(context, ref));
+      }
       if (!mounted) return;
       await _tts.speakAs(t.text, locale: d.profile.accent, male: !role.female, rate: d.profile.speechRate);
     } finally {

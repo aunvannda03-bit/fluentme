@@ -253,7 +253,7 @@ class _FriendScreenState extends ConsumerState<FriendScreen> with SingleTickerPr
       var ok = _lang != 'km' && voiceMode(d) != 'device' && await _natural.speak(reply, male: p.male, speed: d.profile.speechRate);
       if (!ok && !_warnedVoice && voiceMode(d) != 'device' && _lang != 'km' && _natural.lastError != null && mounted) {
         _warnedVoice = true;
-        showMessage(context, 'Natural voice unavailable (${_natural.lastError}). Using your phone\'s voice.');
+        unawaited(alertVoiceProblem(context, ref));
       }
       if (!ok && mounted) ok = await _tts.speakAs(reply, locale: _lang == 'km' ? 'km-KH' : d.profile.accent, male: p.male, rate: d.profile.speechRate);
       if (!mounted) return;

@@ -433,3 +433,62 @@ class WeekBars extends StatelessWidget {
     );
   }
 }
+
+/// Explains why the natural AI voice failed, in a clear alert (once per app
+/// session unless [always]), and offers to retry or use the phone voice.
+Future<void> alertVoiceProblem(BuildContext context, WidgetRef ref, {bool always = false}) async {
+  final n = ref.read(naturalVoiceProvider);
+  if (!always && n.alerted) return;
+  n.alerted = true;
+  final reason = n.lastError ?? 'unknown error';
+  final r = reason.toLowerCase();
+  final hint = r.contains('sign in')
+      ? 'Sign in to your account; natural voices run on the FluentMe server.'
+      : r.contains('429') && r.contains('limit')
+          ? r.contains('today')
+              ? "You've used today's AI allowance in the app. It resets tomorrow."
+              : "Google's speech service limited the requests. Wait a minute and try again; if it keeps happening, check the rate limits of the Gemini API project."
+          : r.contains('refused') || r.contains('billing')
+              ? 'The Gemini API key was refused for speech. In Google AI Studio, check that the key is active and the project has billing turned on.'
+              : r.contains('longer than') || r.contains('in time')
+                  ? 'The speech service was too slow. Try again; a faster model is tried automatically.'
+                  : r.contains('network')
+                      ? 'Check your internet connection.'
+                      : 'Try again. If it keeps failing, send this message to the developer.';
+  final action = await showDialog<String>(
+    context: context,
+    builder: (d) => AlertDialog(
+      icon: const Icon(Icons.record_voice_over_rounded, color: AppColors.error),
+      title: const Text('Natural AI voice is not working'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Reason:', style: TextStyle(fontWeight: FontWeight.w800)),
+          SelectableText(reason),
+          const SizedBox(height: 10),
+          Text(hint),
+          const SizedBox(height: 10),
+          const Text('Until then, the app uses your phone voice.', style: TextStyle(fontStyle: FontStyle.italic)),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, 'device'), child: const Text('Always use phone voice')),
+        TextButton(onPressed: () => Navigator.pop(d, 'retry'), child: const Text('Try again')),
+        FilledButton(onPressed: () => Navigator.pop(d), child: const Text('OK')),
+      ],
+    ),
+  );
+  if (!context.mounted) return;
+  final ctrl = ref.read(appProvider.notifier);
+  if (action == 'device') {
+    ctrl.setDraft('voice.mode', 'device');
+    showMessage(context, 'Teacher voice set to the phone voice. You can change it in Profile.');
+  } else if (action == 'retry') {
+    final ok = await n.speak('Hello! The natural voice is working again.', male: voiceMode(ctrl.data) == 'male');
+    if (!context.mounted) return;
+    if (ok) {
+      showMessage(context, 'The natural voice works now.');
+    } else {
+      await alertVoiceProblem(context, ref, always: true);
+    }
+  }
+}

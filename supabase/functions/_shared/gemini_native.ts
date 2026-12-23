@@ -41,7 +41,8 @@ export async function ttsModelCandidates(): Promise<string[]> {
   // Pinned by a secret if set; otherwise the long-established 2.5 Flash TTS,
   // which gives the cleanest audio (newer models added crackle in testing).
   const pinned = Deno.env.get("AI_TTS_MODEL");
-  const fallback = [...(pinned ? [pinned] : []), "gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts", "gemini-2.5-pro-preview-tts"];
+  // 3.1 Flash TTS is second: much faster when 2.5 is slow (tested 2.5 s vs 5 s).
+  const fallback = [...(pinned ? [pinned] : []), "gemini-2.5-flash-preview-tts", "gemini-2.5-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-pro-preview-tts"];
   try {
     const res = await fetch(`${ROOT}/models?pageSize=200`, { headers: { "x-goog-api-key": geminiKey() }, signal: AbortSignal.timeout(10_000) });
     if (res.ok) {

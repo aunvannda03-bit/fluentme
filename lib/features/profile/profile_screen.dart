@@ -226,7 +226,7 @@ class ProfileScreen extends ConsumerWidget {
               final ok = v != 'device' && await ref.read(naturalVoiceProvider).speak(sample, male: v == 'male', speed: p.speechRate);
               if (!ok) {
                 await ref.read(ttsProvider).speak(sample, Lang.en, rate: p.speechRate, accent: p.accent);
-                if (v != 'device' && context.mounted) showMessage(context, 'Natural voice unavailable right now (sign in and check your connection). Using the phone voice.');
+                if (v != 'device' && context.mounted) await alertVoiceProblem(context, ref, always: true);
               }
             },
           ),

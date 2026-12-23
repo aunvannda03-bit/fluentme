@@ -48,15 +48,21 @@ Deno.serve(async (req) => {
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] ?? voice } } },
       },
     };
-    const models = working ? [working] : await ttsModelCandidates();
-    let lastError = "";
-    for (const model of models) {
+    // The model that worked last time first, then the others.
+    const all = await ttsModelCandidates();
+    const models = working ? [working, ...all.filter((m) => m !== working)] : all;
+    const tried: string[] = [];
+    const started = Date.now();
+    for (const model of models.slice(0, 4)) {
+      // Leave time for a reply before the app gives up (about 40 s).
+      const left = 34_000 - (Date.now() - started);
+      if (left < 4_000) break;
       try {
-        const out = await generate(model, body, 25_000);
+        const out = await generate(model, body, Math.min(18_000, left));
         const parts = ((out.candidates as { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[] | undefined)?.[0]?.content?.parts) ?? [];
         const data = parts.find((p) => p.inlineData?.data)?.inlineData;
         if (!data?.data) {
-          lastError = "no audio";
+          tried.push(`${model}: no audio`);
           continue;
         }
         working = model;
@@ -64,17 +70,25 @@ Deno.serve(async (req) => {
         const rate = Number(/rate=(\d+)/.exec(data.mimeType ?? "")?.[1] ?? "24000");
         return json({ audio: toBase64(pcmToWav(trimPcm(pcm, rate), rate)), mime: "audio/wav" });
       } catch (e) {
+        if (working === model) working = null;
         if (e instanceof GeminiError) {
-          lastError = `${e.status}`;
-          if (e.status === 429) return errorResponse("rate_limited", "The natural voice is busy. Using your phone's voice.", 429);
-          if (working === model) working = null;
+          tried.push(`${model}: HTTP ${e.status}`);
+          if (e.status === 429) {
+            console.error("ai-voice: rate limited", model, e.message);
+            return errorResponse("rate_limited", `Google's speech service is busy or over its rate limit (${model}, HTTP 429). Wait a minute and try again.`, 429);
+          }
+          if (e.status === 401 || e.status === 403) {
+            console.error("ai-voice: key refused", model, e.message);
+            return errorResponse("service_not_configured", `Google refused the API key for speech (HTTP ${e.status}). Check the Gemini key and its billing.`, 503);
+          }
           continue;
         }
-        throw e;
+        // Timeout or network error: try the next model.
+        tried.push(`${model}: ${e instanceof Error ? e.name : "error"}`);
       }
     }
-    console.error("ai-voice: no working tts model", lastError);
-    return errorResponse("service_not_configured", "Natural voices are not available right now.", 503);
+    console.error("ai-voice: no audio", tried.join("; "));
+    return errorResponse("service_not_configured", `No speech model answered in time (${tried.join("; ") || "none tried"}).`, 503);
   } catch (e) {
     if (e instanceof ConfigError) return errorResponse("service_not_configured", "Natural voices are not configured.", 503);
     console.error("ai-voice: unexpected", e);

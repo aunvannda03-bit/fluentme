@@ -40,6 +40,9 @@ class NaturalVoice {
   /// Why the last attempt fell back to the phone voice (null if it worked).
   String? lastError;
 
+  /// Whether the problem alert was shown in this app session (shown once).
+  bool alerted = false;
+
   /// Splits text into short parts: the first is one sentence so playback
   /// starts quickly; later parts are up to ~220 characters.
   static List<String> splitForSpeech(String text) {
@@ -65,7 +68,7 @@ class NaturalVoice {
     if (cached != null) return cached;
     final res = await Supabase.instance.client.functions
         .invoke('ai-voice', body: {'text': part, 'voice': voice ?? (male ? 'male' : 'female'), 'first': first})
-        .timeout(const Duration(seconds: 25));
+        .timeout(const Duration(seconds: 40));
     final data = res.data;
     if (data is! Map || data['audio'] is! String) {
       lastError = 'no audio returned';
@@ -107,11 +110,11 @@ class NaturalVoice {
       } on FunctionException catch (e) {
         final d = e.details;
         final err = d is Map ? d['error'] : null;
-        lastError = err is Map && err['message'] is String ? err['message'] as String : 'server error ${e.status}';
+        lastError = '${err is Map && err['message'] is String ? err['message'] as String : 'server error'} (HTTP ${e.status})';
       } on TimeoutException {
-        lastError = 'the natural voice took too long';
-      } catch (_) {
-        lastError = 'network error';
+        lastError = 'the natural voice took longer than 40 seconds';
+      } catch (e) {
+        lastError = 'network error (${e.runtimeType})';
       }
       if (stopped.isCompleted) return true;
       if (path == null) return i > 0; // first part failed: let the caller use the phone voice

@@ -90,7 +90,10 @@ class _VoiceCoachScreenState extends ConsumerState<VoiceCoachScreen> with Single
     _awake.activity();
     final d = _ctrl.data;
     final mode = voiceMode(d);
-    if (mode != 'device' && await _natural.speak(text, male: mode == 'male', speed: d.profile.speechRate)) return;
+    if (mode != 'device') {
+      if (await _natural.speak(text, male: mode == 'male', speed: d.profile.speechRate)) return;
+      if (mounted && _natural.lastError != null) unawaited(alertVoiceProblem(context, ref));
+    }
     if (!mounted) return;
     final ok = await _tts.speak(text, Lang.en, rate: d.profile.speechRate, accent: _cfg.accent);
     if (!ok && mounted) showVoiceHelp(context, Lang.en);
