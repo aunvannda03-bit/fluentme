@@ -140,3 +140,72 @@ export function pcmToWav(pcm: Uint8Array, rate = 24000): Uint8Array {
   out.set(pcm, 44);
   return out;
 }
+
+/// Turns a Gemini audio reply into 16-bit mono PCM. Older models send raw
+/// "audio/L16;rate=24000"; newer ones send a whole WAV file, whose header
+/// must be removed (played as sound it is a loud click).
+export function decodeAudio(bytes: Uint8Array, mime = ""): { pcm: Uint8Array; rate: number } {
+  const m = /rate=(\d+)/i.exec(mime);
+  let rate = m ? Number(m[1]) : 24000;
+  const isRiff = bytes.length > 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46;
+  if (!isRiff) return { pcm: bytes, rate };
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let channels = 1;
+  let bits = 16;
+  let off = 12;
+  while (off + 8 <= bytes.length) {
+    const id = String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
+    let size = v.getUint32(off + 4, true);
+    const body = off + 8;
+    if (id === "fmt ") {
+      channels = v.getUint16(body + 2, true);
+      rate = v.getUint32(body + 4, true);
+      bits = v.getUint16(body + 14, true);
+    } else if (id === "data") {
+      if (size === 0 || size === 0xffffffff || body + size > bytes.length) size = bytes.length - body; // streamed WAVs
+      let data = bytes.slice(body, body + size - (size % 2));
+      if (bits === 16 && channels > 1) {
+        // Keep the first channel only.
+        const frames = Math.floor(data.length / (2 * channels));
+        const out = new Uint8Array(frames * 2);
+        for (let i = 0; i < frames; i++) {
+          out[2 * i] = data[2 * i * channels];
+          out[2 * i + 1] = data[2 * i * channels + 1];
+        }
+        data = out;
+      }
+      return { pcm: data, rate };
+    }
+    off = body + size + (size % 2);
+  }
+  return { pcm: bytes.slice(44), rate };
+}
+
+/// Removes crackle: lowers audio that is near clipping to 80% of full scale
+/// and smooths single-sample spikes (sudden jumps that sound like clicks).
+export function cleanPcm(pcm: Uint8Array): Uint8Array {
+  const n = Math.floor(pcm.length / 2);
+  if (n < 3) return pcm;
+  const v = new DataView(pcm.buffer, pcm.byteOffset, n * 2);
+  const s = new Float32Array(n);
+  let peak = 1;
+  for (let i = 0; i < n; i++) {
+    s[i] = v.getInt16(i * 2, true);
+    peak = Math.max(peak, Math.abs(s[i]));
+  }
+  // De-click: a sample far from both neighbours, which agree, is replaced.
+  for (let i = 1; i < n - 1; i++) {
+    const a = s[i - 1], b = s[i + 1];
+    if (Math.abs(s[i] - a) > 9000 && Math.abs(s[i] - b) > 9000 && Math.abs(a - b) < 9000) s[i] = (a + b) / 2;
+  }
+  const gain = peak > 26000 ? 26000 / peak : 1;
+  const out = new Uint8Array(n * 2);
+  const w = new DataView(out.buffer);
+  for (let i = 0; i < n; i++) {
+    let x = s[i] * gain;
+    // Soft limit anything still loud.
+    if (Math.abs(x) > 24000) x = Math.sign(x) * (24000 + 8000 * Math.tanh((Math.abs(x) - 24000) / 8000));
+    w.setInt16(i * 2, Math.round(Math.max(-32767, Math.min(32767, x))), true);
+  }
+  return out;
+}
