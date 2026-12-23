@@ -37,7 +37,9 @@ let ttsModels: string[] | null = null;
 
 // Fastest first (measured for a short sentence): 3.8 Flash Lite 1.6 s,
 // 3.8 Flash 2.1 s, 3.1 Flash 2.5 s, 2.5 Flash 2.5-5 s, 2.5 Pro 3-10 s.
-const FAST_ORDER = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
+// After clean-up (decodeAudio + cleanPcm), 3.8 Flash has the fewest clicks
+// of the fast models (31 vs 135 for 3.8 Flash Lite in the smoke test).
+const FAST_ORDER = ["gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"];
 
 /// Text-to-speech models available to this key. "fast" puts the quickest
 /// first (for live conversation); otherwise the cleanest-sounding first.
