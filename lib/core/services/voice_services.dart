@@ -57,7 +57,7 @@ class NaturalVoice {
     final parts = cut > 0 && cut < head.length - 20 ? [head.substring(0, cut + 1), head.substring(cut + 2)] : <String>[head];
     var cur = '';
     for (final x in sentences.skip(1)) {
-      if (cur.isNotEmpty && cur.length + x.length > 220) {
+      if (cur.isNotEmpty && cur.length + x.length > 400) {
         parts.add(cur);
         cur = x;
       } else {
@@ -72,7 +72,7 @@ class NaturalVoice {
   bool fast = false;
 
   Future<String?> _fetch(String part, bool male, bool first, String? voice) async {
-    final key = 'v5${fast ? 'x' : 's'}${voice ?? (male ? 'm' : 'f')}${part.hashCode}';
+    final key = 'v6${fast ? 'x' : 's'}${voice ?? (male ? 'm' : 'f')}${part.hashCode}';
     final cached = _cache[key];
     if (cached != null) return cached;
     final res = await Supabase.instance.client.functions
@@ -107,15 +107,15 @@ class NaturalVoice {
     await stop();
     final stopped = _stopped = Completer<void>();
     final parts = splitForSpeech(t);
-    // Ask for every part at once; play each as soon as it is ready.
+    // Ask for every part at once. Parts are queued in one gapless playlist,
+    // so there is no pause or click between them.
     final pending = [for (final (i, p) in parts.indexed) _fetch(p, male, i == 0, voice)];
     for (final f in pending) {
       f.ignore();
     }
-    for (var i = 0; i < pending.length; i++) {
-      String? path;
+    Future<String?> part(int i) async {
       try {
-        path = await pending[i];
+        return await pending[i];
       } on FunctionException catch (e) {
         final d = e.details;
         final err = d is Map ? d['error'] : null;
@@ -125,20 +125,54 @@ class NaturalVoice {
       } catch (e) {
         lastError = 'network error (${e.runtimeType})';
       }
-      if (stopped.isCompleted) return true;
-      if (path == null) return i > 0; // first part failed: let the caller use the phone voice
+      return null;
+    }
+
+    final first = await part(0);
+    if (stopped.isCompleted) return true;
+    if (first == null) return false; // let the caller use the phone voice
+    var queued = 1;
+    final allQueued = Completer<void>();
+    try {
+      await _player.setAudioSources([AudioSource.file(first)]);
+      // Speed 1.0 keeps the voice untouched; time-stretching adds artefacts.
+      await _player.setSpeed((speed - 1).abs() < 0.05 ? 1.0 : speed.clamp(0.7, 1.2));
+      unawaited(_player.play());
+    } catch (_) {
+      lastError = 'playback failed';
+      return false;
+    }
+    unawaited(() async {
       try {
-        await _player.setFilePath(path);
-        // Speed 1.0 keeps the voice untouched; time-stretching adds artefacts.
-        await _player.setSpeed((speed - 1).abs() < 0.05 ? 1.0 : speed.clamp(0.7, 1.2));
-        final done = _player.processingStateStream.firstWhere((s) => s == ProcessingState.completed);
-        unawaited(_player.play());
-        await Future.any([done, stopped.future]).timeout(const Duration(minutes: 2), onTimeout: () {});
+        for (var i = 1; i < pending.length; i++) {
+          final p = await part(i);
+          if (p == null || stopped.isCompleted) break;
+          await _player.addAudioSource(AudioSource.file(p));
+          queued++;
+          // If playback already reached the end while this part was loading, go on.
+          if (_player.processingState == ProcessingState.completed) {
+            await _player.seek(Duration.zero, index: queued - 1);
+            unawaited(_player.play());
+          }
+        }
       } catch (_) {
-        lastError = 'playback failed';
-        return i > 0;
+        // Keep what has played.
+      } finally {
+        allQueued.complete();
       }
-      if (stopped.isCompleted) return true;
+    }());
+    final deadline = DateTime.now().add(const Duration(minutes: 3));
+    while (!stopped.isCompleted && DateTime.now().isBefore(deadline)) {
+      await Future.any([_player.processingStateStream.firstWhere((s) => s == ProcessingState.completed), stopped.future]);
+      if (stopped.isCompleted) break;
+      if (allQueued.isCompleted && (_player.currentIndex ?? 0) >= queued - 1) break;
+      // Finished early: wait for the next part to be queued and playing.
+      await Future.any([
+        allQueued.future,
+        _player.processingStateStream.firstWhere((s) => s != ProcessingState.completed),
+        stopped.future,
+      ]).timeout(const Duration(seconds: 45), onTimeout: () {});
+      if (allQueued.isCompleted && _player.processingState == ProcessingState.completed && (_player.currentIndex ?? 0) >= queued - 1) break;
     }
     return true;
   }

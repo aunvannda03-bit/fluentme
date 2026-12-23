@@ -183,8 +183,8 @@ export function decodeAudio(bytes: Uint8Array, mime = ""): { pcm: Uint8Array; ra
   return { pcm: bytes.slice(44), rate };
 }
 
-/// Removes crackle: lowers audio that is near clipping to 80% of full scale
-/// and smooths single-sample spikes (sudden jumps that sound like clicks).
+/// Removes crackle: smooths single-sample spikes (sudden jumps that sound
+/// like clicks), softens sharp edges and lowers audio near clipping.
 export function cleanPcm(pcm: Uint8Array): Uint8Array {
   const n = Math.floor(pcm.length / 2);
   if (n < 3) return pcm;
@@ -199,6 +199,14 @@ export function cleanPcm(pcm: Uint8Array): Uint8Array {
   for (let i = 1; i < n - 1; i++) {
     const a = s[i - 1], b = s[i + 1];
     if (Math.abs(s[i] - a) > 9000 && Math.abs(s[i] - b) > 9000 && Math.abs(a - b) < 9000) s[i] = (a + b) / 2;
+  }
+  // Gentle low-pass (1-2-1 smoothing) softens the remaining sharp edges that
+  // sound like crackle on phone speakers; speech stays clear at 24 kHz.
+  let prev = s[0];
+  for (let i = 1; i < n - 1; i++) {
+    const cur = s[i];
+    s[i] = 0.25 * prev + 0.5 * cur + 0.25 * s[i + 1];
+    prev = cur;
   }
   const gain = peak > 26000 ? 26000 / peak : 1;
   const out = new Uint8Array(n * 2);

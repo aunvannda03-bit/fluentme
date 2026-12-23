@@ -109,8 +109,7 @@ class AboutScreen extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 'AI scores are estimates, not official IELTS or HSK results. FluentMe is not affiliated with IELTS, the British Council, IDP, '
-                'Cambridge University Press & Assessment, or the Center for Language Education and Cooperation.\n\n'
-                'Credits: Chinese stroke data from Make Me a Hanzi (Arphic Public License). Built with Flutter and Supabase.',
+                'Cambridge University Press & Assessment, or the Center for Language Education and Cooperation.',
                 style: TextStyle(fontSize: 12, color: mutedText(context), height: 1.5),
               ),
               const SizedBox(height: 16),

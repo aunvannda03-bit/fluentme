@@ -41,6 +41,11 @@ for i in range(1, len(s) - 1):
     x, y = s[i - 1], s[i + 1]
     if abs(s[i] - x) > 9000 and abs(s[i] - y) > 9000 and abs(x - y) < 9000:
         s[i] = (x + y) / 2
+prev = s[0]
+for i in range(1, len(s) - 1):
+    cur = s[i]
+    s[i] = 0.25 * prev + 0.5 * cur + 0.25 * s[i + 1]
+    prev = cur
 pk = max((abs(x) for x in s), default=1) or 1
 g = 26000 / pk if pk > 26000 else 1
 s = [x * g for x in s]
