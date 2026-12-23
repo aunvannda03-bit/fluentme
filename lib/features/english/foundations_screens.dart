@@ -728,7 +728,7 @@ class _VocabMasterScreenState extends ConsumerState<VocabMasterScreen> {
             value: _topic,
             items: [for (final t in _topics) (t, t, Icons.label_rounded)],
             onChanged: (v) => setState(() {
-              _topic = v ?? _topic;
+              _topic = v;
               _words = [];
             }),
           ),
