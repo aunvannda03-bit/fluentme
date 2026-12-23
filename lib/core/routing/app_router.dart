@@ -18,6 +18,7 @@ import '../../features/ielts/ielts_exam_screen.dart';
 import '../../features/english/pronunciation_screen.dart';
 import '../../features/games/games_screens.dart';
 import '../../features/games/learn_play.dart';
+import '../../features/english/foundations_screens.dart';
 import '../../features/diplomacy/conference_editor.dart';
 import '../../features/diplomacy/conference_screen.dart';
 import '../../features/library/library_screens.dart';
@@ -101,6 +102,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/grammar/test',
         builder: (_, s) => GrammarTestScreen(questions: s.extra is List<GQ> ? s.extra! as List<GQ> : null, title: 'My Grammar Drill'),
       ),
+      GoRoute(path: '/foundations', builder: (_, _) => const FoundationsHubScreen()),
+      GoRoute(path: '/foundations/grammar', builder: (_, _) => const GrammarStructuresScreen()),
+      GoRoute(path: '/foundations/grammar/:id', builder: (_, s) => GrammarNoteScreen(id: s.pathParameters['id']!)),
+      GoRoute(path: '/foundations/phrasal', builder: (_, _) => const PhrasalIdiomsScreen()),
+      GoRoute(path: '/foundations/sentences', builder: (_, _) => const SentenceBuilderScreen()),
+      GoRoute(path: '/foundations/vocab', builder: (_, _) => const VocabMasterScreen()),
+      GoRoute(path: '/foundations/writing', builder: (_, _) => const ProWritingScreen()),
+      GoRoute(path: '/foundations/quiz', builder: (_, s) => FoundationQuizScreen(quiz: s.extra! as FoundationQuiz)),
       GoRoute(path: '/games', builder: (_, _) => const GamesScreen()),
       GoRoute(path: '/games/quiz', builder: (_, _) => const QuizTopicsScreen()),
       GoRoute(path: '/games/general', builder: (_, _) => const GeneralTopicsScreen()),

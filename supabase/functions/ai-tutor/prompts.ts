@@ -593,6 +593,100 @@ export function buildTask(task: string, input: Input): TaskSpec | null {
             typeof q.answer === "number" && q.answer >= 0 && q.answer < (q.options as unknown[]).length),
       };
     }
+    case "foundation_quiz": {
+      const count = num(input.count, 5, 25, 10);
+      const area = str(input.area, 20);
+      const topic = str(input.topic, 120, "mixed");
+      const avoid = strList(input.avoid, 60, 140);
+      const what: Record<string, string> = {
+        grammar: `British English grammar: ${topic}. Test form, meaning and use; include gap fills (____), choosing the correct sentence and error spotting`,
+        phrasal: `English phrasal verbs (${topic}): meaning in context, choosing the right particle, and natural use at work`,
+        idioms: `professional and diplomatic English idioms and fixed expressions (${topic}): meaning, appropriate use and register`,
+        vocab: `English vocabulary: ${topic}. Test synonyms, antonyms, word families, collocations and academic word use in context`,
+      };
+      return {
+        maxTokens: 300 + count * 170,
+        system: `${SAFE} You write original multiple-choice English questions in British English for a CEFR ${str(input.en_level, 10, "B1–B2")} adult learner aiming at IELTS 7.5 and diplomatic work. Every question must have exactly one correct answer; distractors must be clearly wrong but plausible. ${JSON_RULE}`,
+        user: `Area: ${what[area] ?? what.grammar}.\nWrite exactly ${count} questions, mixed difficulty, with realistic work, academic and diplomatic contexts.` +
+          (avoid.length ? ` Do not repeat these: ${avoid.join(" | ")}.` : "") +
+          `\nReturn JSON: {"questions":[{"q":string,"options":[string] (4),"answer":number (0-based),"explanation":string (the rule or meaning, one or two sentences)}]}`,
+        validate: (v) => Array.isArray(v.questions) && v.questions.length === count &&
+          (v.questions as Input[]).every((q) => typeof q.q === "string" && Array.isArray(q.options) && (q.options as unknown[]).length === 4 &&
+            typeof q.answer === "number" && q.answer >= 0 && q.answer < 4),
+      };
+    }
+    case "sentence_set": {
+      const count = num(input.count, 3, 12, 6);
+      const mode = str(input.mode, 20);
+      const avoid = strList(input.avoid, 40, 200);
+      const level = str(input.en_level, 10, "B1–B2");
+      const spec: Record<string, string> = {
+        arrange: `{"items":[{"sentence":string (a natural British English sentence of 7-16 words, CEFR ${level}, everyday, work or diplomatic topics)}]}`,
+        khmer: `{"items":[{"km":string (a natural sentence in Khmer script),"en":string (an accurate natural British English translation)}]} — sentences of 6-15 words about daily life, study, work and diplomacy, CEFR ${level}`,
+        transform: `{"items":[{"source":string (one or two simple sentences),"instruction":string (e.g. "Combine with a relative clause", "Rewrite in the passive", "Make it a third conditional", "Report it as indirect speech", "Join with although"),"model":string (one correct answer)}]}`,
+      };
+      return {
+        maxTokens: 250 + count * 160,
+        system: `${SAFE} You create English sentence-building exercises for an adult learner. All English is correct British English. ${JSON_RULE}`,
+        user: `Make exactly ${count} different items. Return JSON: ${spec[mode] ?? spec.arrange}` + (avoid.length ? `\nDo not reuse: ${avoid.join(" | ")}` : ""),
+        validate: (v) => Array.isArray(v.items) && v.items.length >= Math.min(3, count),
+      };
+    }
+    case "sentence_check": {
+      const mode = str(input.mode, 20);
+      const task = mode === "khmer"
+        ? `Translate into English this Khmer sentence: ${str(input.prompt, 400)} (a model translation: ${str(input.model, 400)})`
+        : mode === "transform"
+          ? `${str(input.instruction, 200)}: "${str(input.prompt, 400)}" (one model answer: ${str(input.model, 400)})`
+          : `Write a correct English sentence (${str(input.prompt, 400)}).`;
+      return {
+        maxTokens: 500,
+        system: `${SAFE} You are a kind, precise British English teacher. Judge the learner's sentence for grammar, meaning and naturalness. Accept any correct answer, not only the model. Explain briefly in simple English. ${JSON_RULE}`,
+        user: `Task: ${task}\n<learner>${str(input.answer, 600)}</learner>\n` +
+          `Return JSON: {"correct":boolean (true if grammatical and the meaning is right),"score":number (0-10),"corrected":string (the learner's sentence corrected, or the same if correct),"explanation":string (1-3 short sentences: what was wrong and the rule),"better":string (a more natural alternative)}`,
+        validate: (v) => typeof v.correct === "boolean" && typeof v.corrected === "string",
+      };
+    }
+    case "vocab_set": {
+      const count = num(input.count, 4, 15, 8);
+      const cat = str(input.category, 20);
+      const topic = str(input.topic, 80, "general academic English");
+      const avoid = strList(input.avoid, 150, 40);
+      const focus: Record<string, string> = {
+        synonyms: "words with useful synonyms and antonyms (give 2-4 of each)",
+        families: "word families (noun, verb, adjective, adverb forms)",
+        academic: "Academic Word List style vocabulary useful for IELTS Academic writing",
+        collocations: "strong collocations (verb + noun, adjective + noun, noun + preposition)",
+        topic: `vocabulary for the topic: ${topic}`,
+      };
+      return {
+        maxTokens: 300 + count * 180,
+        system: `${SAFE} You teach British English vocabulary to an adult learner aiming at IELTS 7.5 and diplomatic work. Be accurate; never invent words or uses. ${JSON_RULE}`,
+        user: `Focus: ${focus[cat] ?? focus.academic}. Give exactly ${count} different words (CEFR B2-C1).` + (avoid.length ? ` Do not use: ${avoid.join(", ")}.` : "") +
+          `\nReturn JSON: {"words":[{"word":string,"pos":string,"meaning":string,"example":string,"synonyms":[string],"antonyms":[string],"family":[string] (e.g. "decide (v)", "decision (n)"),"collocations":[string]}]}`,
+        validate: (v) => Array.isArray(v.words) && v.words.length >= Math.min(4, count) && (v.words as Input[]).every((w) => typeof w.word === "string" && typeof w.meaning === "string"),
+      };
+    }
+    case "writing_task": {
+      const type = str(input.type, 60, "formal email");
+      return {
+        maxTokens: 500,
+        system: `${SAFE} You set realistic professional writing tasks in British English for an adult learner working towards diplomatic and government work. Use fictional organisations and people. ${JSON_RULE}`,
+        user: `Set one new ${type} task at CEFR ${str(input.en_level, 10, "B2")}.` + (strList(input.avoid, 10, 200).length ? ` Make it different from: ${strList(input.avoid, 10, 200).join(" | ")}` : "") +
+          `\nReturn JSON: {"task":string (2-4 sentences: the situation and what to write),"recipient":string,"points":[string] (3-4 points to include),"length":string (e.g. "150-200 words")}`,
+        validate: (v) => typeof v.task === "string" && Array.isArray(v.points),
+      };
+    }
+    case "writing_review": {
+      const type = str(input.type, 60, "formal email");
+      return {
+        maxTokens: 1800,
+        system: `${SAFE} You are an experienced editor of professional and diplomatic British English. Review the learner's ${type}: grammar, vocabulary, tone and register, structure and conventions of this text type. Be specific and encouraging. The score is your estimate only. ${JSON_RULE}`,
+        user: `Task: ${str(input.task, 800, "(free writing)")}\n<learner>\n${str(input.text, 6000)}\n</learner>\n` +
+          `Return JSON: {"score":number (0-10, your estimate),"summary":string (2-3 sentences),"issues":[{"original":string (the learner's words),"better":string,"why":string}] (the most important, up to 10),"tone":string (one or two sentences on register and politeness),"structure":[string] (2-4 tips on layout and conventions),"rewrite":string (the whole text corrected and improved, keeping the learner's ideas)}`,
+        validate: (v) => typeof v.summary === "string" && Array.isArray(v.issues) && typeof v.rewrite === "string",
+      };
+    }
     case "general_quiz": {
       const count = num(input.count, 5, 25, 10);
       const topic = GENERAL_TOPICS[str(input.topic, 30)] ?? GENERAL_TOPICS.mixed;

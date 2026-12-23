@@ -34,13 +34,19 @@ enum AiTask {
   libraryQuiz('library_quiz'),
   generalQuiz('general_quiz'),
   generalHangman('general_hangman'),
-  conferenceTurn('conference_turn');
+  conferenceTurn('conference_turn'),
+  foundationQuiz('foundation_quiz'),
+  sentenceSet('sentence_set'),
+  sentenceCheck('sentence_check'),
+  vocabSet('vocab_set'),
+  writingTask('writing_task'),
+  writingReview('writing_review');
 
   const AiTask(this.id);
   final String id;
 
   /// Long generations (exam sections, articles) get more time.
-  bool get slow => this == ieltsReadingSection || this == ieltsListeningPart || this == researchArticle || this == grammarDrill || this == libraryQuiz || this == generalQuiz;
+  bool get slow => this == ieltsReadingSection || this == ieltsListeningPart || this == researchArticle || this == grammarDrill || this == libraryQuiz || this == generalQuiz || this == foundationQuiz || this == writingReview || this == vocabSet;
 }
 
 class AiException implements Exception {

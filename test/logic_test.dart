@@ -16,6 +16,8 @@ import 'package:fluentme/data/content/grammar_test.dart';
 import 'package:fluentme/features/games/games_screens.dart';
 import 'package:fluentme/features/games/learn_play.dart';
 import 'package:fluentme/data/word_hour.dart';
+import 'package:fluentme/data/content/foundations_content.dart';
+import 'package:fluentme/features/english/foundations_screens.dart' show expressionQuestions;
 import 'package:fluentme/data/content/conference_content.dart';
 import 'package:fluentme/features/diplomacy/conference_screen.dart' show conferenceVoices;
 import 'package:fluentme/features/diplomacy/conference_editor.dart' show conferenceList;
@@ -431,6 +433,25 @@ void main() {
       final parts = NaturalVoice.splitForSpeech(t);
       expect(parts.first.length, lessThan(70));
       expect(parts.join(' '), t);
+    });
+  });
+
+  group('English Foundations', () {
+    test('all 12 tenses and the listed structures have notes', () {
+      expect(grammarNotes.where((n) => n.group == 'The 12 tenses'), hasLength(12));
+      for (final id in ['parts_of_speech', 'sentence_structures', 'voice', 'reported_speech', 'conditionals', 'relative_clauses', 'articles_preps_conj']) {
+        expect(grammarNotes.any((n) => n.id == id), isTrue, reason: id);
+      }
+      expect({for (final n in grammarNotes) n.id}, hasLength(grammarNotes.length));
+    });
+    test('expression questions have one correct answer', () {
+      final qs = expressionQuestions(phrasalVerbs);
+      expect(qs, hasLength(phrasalVerbs.length * 2));
+      for (final q in qs) {
+        expect((q['options'] as List).toSet(), hasLength(4));
+        expect(q['answer'], inInclusiveRange(0, 3));
+      }
+      expect(writingGuides.map((g) => g.id), ['email', 'letter', 'report', 'minutes', 'diplomatic']);
     });
   });
 }

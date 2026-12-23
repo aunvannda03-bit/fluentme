@@ -21,13 +21,10 @@ class EnglishAcademyScreen extends ConsumerWidget {
     final areas = [
       ('English Fluency', 'speaking', 'Topics for life, career, IELTS and diplomacy', '/fluency'),
       ('Diplomatic English', 'writing', 'UN terms, geopolitics, trade, negotiation, policy briefs', '/diplomacy'),
-      ('IELTS Speaking', 'speaking', 'Parts 1, 2 and 3 with new questions', '/ielts/speaking'),
-      ('Listening', 'listening', 'British conversations and questions', '/practice/en-listening'),
-      ('Reading', 'reading', 'Academic passages', '/practice/en-reading'),
-      ('Writing', 'writing', 'Journal, IELTS Task 1 and Task 2', '/ielts/writing'),
       ('Grammar Test', 'grammar', '50 questions · 10 per page · score out of 100', '/grammar'),
       ('Grammar from your mistakes', 'grammar', '10 to 50 AI questions on your weak areas', '/grammar/mistakes'),
       ('Pronunciation', 'speaking', 'British sounds, stress and intonation · read-aloud test with AI coaching', '/pronunciation'),
+      ('English Foundations', 'grammar', 'Grammar structures, phrasal verbs & idioms, sentence builder, vocabulary master, professional writing', '/foundations'),
       ('Learn & Play', 'vocabulary', 'Quiz and Hangman: vocabulary, diplomacy and general knowledge', '/games'),
     ];
     return Scaffold(
@@ -47,7 +44,7 @@ class EnglishAcademyScreen extends ConsumerWidget {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
-                      const Text('IELTS Preparation', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                      const Text('IELTS & Academic', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -57,7 +54,7 @@ class EnglishAcademyScreen extends ConsumerWidget {
                       ),
                     ]),
                     const SizedBox(height: 4),
-                    Text('Practise all 4 skills with AI assessment and a mock test.', style: TextStyle(color: mutedText(context))),
+                    Text('Speaking · Listening · Reading · Writing, with AI assessment and a full mock test.', style: TextStyle(color: mutedText(context))),
                   ]),
                 ),
                 const Icon(Icons.chevron_right),

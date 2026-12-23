@@ -70,7 +70,7 @@ class IeltsDashboardScreen extends ConsumerWidget {
         );
 
     return PremiumPage(
-      title: 'IELTS Preparation',
+      title: 'IELTS & Academic',
       header: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
